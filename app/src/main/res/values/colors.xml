@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="maroon">#7A1016</color>
+    <color name="maroon_gelap">#5A0B10</color>
+    <color name="hitam">#141414</color>
+    <color name="latar">#F6F3F2</color>
+    <color name="abu">#5C5656</color>
+    <color name="garis">#E4DEDD</color>
+</resources>

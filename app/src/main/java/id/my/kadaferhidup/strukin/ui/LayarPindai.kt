@@ -1,0 +1,332 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package id.my.kadaferhidup.strukin.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import id.my.kadaferhidup.strukin.core.ItemStruk
+import id.my.kadaferhidup.strukin.core.Kategori
+import id.my.kadaferhidup.strukin.core.Rupiah
+import id.my.kadaferhidup.strukin.core.Toko
+import java.io.File
+import java.time.LocalDateTime
+
+// ---------------- Pindai ----------------
+
+@Composable
+fun LayarPindai(vm: AppViewModel) {
+    val ctx = LocalContext.current
+    var uriKamera by remember { mutableStateOf<Uri?>(null) }
+
+    val kamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { berhasil ->
+        val u = uriKamera
+        if (berhasil && u != null) vm.prosesFoto(u)
+    }
+    val galeri = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.prosesFoto(uri)
+    }
+
+    Column(Modifier.fillMaxSize().background(Warna.Hitam)) {
+        Kepala("Pindai struk", { vm.kembali() }, Color.White)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        ) {
+            Text("Foto struk Alfamart atau Indomaret", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Luruskan struk, pastikan terang, dan baris TOTAL ikut terfoto. Screenshot struk digital " +
+                    "dari aplikasi Alfagift atau i.saku juga bisa dipilih dari galeri.",
+                color = Warna.AbuMuda, fontSize = 14.sp,
+            )
+            Text(
+                "Foto dibaca di HP ini. Tidak ada yang dikirim ke internet.",
+                color = Warna.AbuMuda, fontSize = 12.sp,
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF1E1A1A)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TombolUtama("Buka kamera", {
+                val u = uriFotoBaru(ctx)
+                uriKamera = u
+                vm.keluarSebentar()
+                kamera.launch(u)
+            }, Modifier.fillMaxWidth())
+            TombolGarisTerang("Pilih dari galeri") {
+                vm.keluarSebentar()
+                galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            TextButton(onClick = { vm.manual() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Isi manual tanpa foto", color = Color.White)
+            }
+        }
+    }
+}
+
+private fun uriFotoBaru(ctx: Context): Uri {
+    val dir = File(ctx.cacheDir, "kamera").apply { mkdirs() }
+    val f = File(dir, "foto.jpg")
+    return FileProvider.getUriForFile(ctx, "${ctx.packageName}.foto", f)
+}
+
+@Composable
+private fun TombolGarisTerang(teks: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3A3434)),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Text(teks, color = Color.White, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 16.dp).fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+// ---------------- Periksa ----------------
+
+@Composable
+fun LayarPeriksa(vm: AppViewModel) {
+    val d = vm.draf
+    if (d == null) {
+        Kepala("Periksa hasil", { vm.kembali() })
+        return
+    }
+    var editIndex by remember { mutableIntStateOf(-2) } // -2: tidak ada dialog, -1: barang baru
+    var teksWaktu by remember(d.waktu()) { mutableStateOf(d.waktu()?.format(Format.ISIAN) ?: "") }
+    var teksTotal by remember(d.total()) { mutableStateOf(d.total()?.let { Format.angka(it) } ?: "") }
+
+    Column(Modifier.fillMaxSize()) {
+        Surface(color = Warna.Maroon, shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Kepala(if (vm.drafId == null) "Periksa hasil" else "Ubah struk", { vm.kembali() }, Color.White)
+                    }
+                }
+                Text("Total di struk", color = Warna.MerahMuda, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(Rupiah.format(d.totalDipakai()), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        Column(
+            Modifier.weight(1f).verticalScrollAman().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Kelompok {
+                Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Toko", fontSize = 12.sp, color = Warna.Abu)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (t in Toko.values()) {
+                            FilterChip(
+                                selected = d.toko() == t,
+                                onClick = { vm.ubahDraf(Salin.toko(d, t)) },
+                                label = { Text(t.label()) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = teksWaktu,
+                        onValueChange = { v ->
+                            teksWaktu = v.take(16)
+                            val w = runCatching { LocalDateTime.parse(teksWaktu, Format.ISIAN) }.getOrNull()
+                            if (w != null) vm.ubahDraf(d.denganIsi(d.toko(), w, d.items(), d.potonganLain(), d.total()))
+                        },
+                        label = { Text("Tanggal dan jam (dd-MM-yyyy HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = teksTotal,
+                        onValueChange = { v ->
+                            teksTotal = v.take(14)
+                            vm.ubahDraf(d.denganIsi(d.toko(), d.waktu(), d.items(), d.potonganLain(), Format.bacaAngka(v)))
+                        },
+                        label = { Text("Total tertulis di struk") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (d.items().isNotEmpty() && d.total() != null) {
+                val cocok = d.cocok()
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (cocok) Warna.HijauMuda else Warna.MerahMuda,
+                ) {
+                    Text(
+                        if (cocok) "Jumlah barang cocok dengan total struk"
+                        else "Jumlah barang ${Rupiah.format(d.jumlahHitung())}, beda " +
+                            "${Rupiah.format(Math.abs(d.selisih().asLong))} dari total. Cek barang yang terlewat.",
+                        color = if (cocok) Warna.Hijau else Warna.MaroonGelap,
+                        fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            d.peringatan().filter { !it.startsWith("Jumlah barang") }.forEach {
+                Text("• $it", fontSize = 12.sp, color = Warna.MaroonGelap)
+            }
+
+            Kelompok {
+                if (d.items().isEmpty()) {
+                    Text("Belum ada barang.", fontSize = 13.sp, color = Warna.Abu, modifier = Modifier.padding(vertical = 12.dp))
+                }
+                d.items().forEachIndexed { i, item ->
+                    if (i > 0) Garis()
+                    Row(
+                        Modifier.fillMaxWidth().clickable { editIndex = i }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.nama(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                if (item.perluCek()) {
+                                    JarakLebar(6)
+                                    Lencana("Cek lagi")
+                                }
+                            }
+                            Text("${item.qty()} × ${Format.angka(item.hargaSatuan())} · ${item.kategori().label()}",
+                                fontSize = 11.sp, color = Warna.Abu)
+                            if (item.potongan() > 0) {
+                                Text("Potongan −${Format.angka(item.potongan())}", fontSize = 11.sp, color = Warna.Maroon)
+                            }
+                        }
+                        Text(Format.angka(item.bersih()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Garis()
+                TextButton(onClick = { editIndex = -1 }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tambah barang", color = Warna.Maroon)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (vm.drafId == null) TombolGaris("Foto ulang", { vm.kembali() }, Modifier.weight(1f))
+                TombolUtama("Simpan struk", { vm.simpanDraf() }, Modifier.weight(1f))
+            }
+            Jarak(12)
+        }
+    }
+
+    if (editIndex >= -1) {
+        DialogBarang(
+            awal = d.items().getOrNull(editIndex),
+            onBatal = { editIndex = -2 },
+            onHapus = if (editIndex >= 0) ({ vm.ubahItem(editIndex, null); editIndex = -2 }) else null,
+            onSimpan = { vm.ubahItem(editIndex, it); editIndex = -2 },
+        )
+    }
+}
+
+/** Fungsi bantu supaya pemanggilan record Java tetap rapi dari Compose. */
+private object Salin {
+    fun toko(s: id.my.kadaferhidup.strukin.core.Struk, t: Toko) =
+        s.denganIsi(t, s.waktu(), s.items(), s.potonganLain(), s.total())
+}
+
+@Composable
+private fun DialogBarang(awal: ItemStruk?, onBatal: () -> Unit, onHapus: (() -> Unit)?, onSimpan: (ItemStruk) -> Unit) {
+    var nama by remember { mutableStateOf(awal?.nama() ?: "") }
+    var qty by remember { mutableStateOf(awal?.qty()?.toString() ?: "1") }
+    var harga by remember { mutableStateOf(awal?.hargaSatuan()?.let { Format.angka(it) } ?: "") }
+    var potongan by remember { mutableStateOf(awal?.potongan()?.takeIf { it > 0 }?.let { Format.angka(it) } ?: "") }
+    var kategori by remember { mutableStateOf(awal?.kategori() ?: Kategori.LAINNYA) }
+    var menuKategori by remember { mutableStateOf(false) }
+    var galat by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onBatal,
+        title = { Text(if (awal == null) "Tambah barang" else "Ubah barang") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nama, {
+                    nama = it.take(60)
+                    if (awal == null) kategori = Kategori.tebak(nama)
+                }, label = { Text("Nama barang") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(qty, { qty = it.filter(Char::isDigit).take(3) }, label = { Text("Qty") },
+                        singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(harga, { harga = it.take(14) }, label = { Text("Harga satuan") },
+                        singleLine = true, modifier = Modifier.weight(2f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+                OutlinedTextField(potongan, { potongan = it.take(14) }, label = { Text("Potongan (boleh kosong)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Box {
+                    TextButton(onClick = { menuKategori = true }) { Text("Kategori: ${kategori.label()}") }
+                    DropdownMenu(expanded = menuKategori, onDismissRequest = { menuKategori = false }) {
+                        Kategori.values().forEach { k ->
+                            DropdownMenuItem(text = { Text(k.label()) }, onClick = { kategori = k; menuKategori = false })
+                        }
+                    }
+                }
+                galat?.let { Text(it, color = Warna.Maroon, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val q = qty.toLongOrNull() ?: 0L
+                val h = Format.bacaAngka(harga) ?: 0L
+                val p = if (potongan.isBlank()) 0L else (Format.bacaAngka(potongan) ?: -1L)
+                galat = when {
+                    nama.isBlank() -> "Isi nama barang."
+                    q < 1 -> "Qty minimal 1."
+                    h <= 0 -> "Isi harga satuan."
+                    p < 0 || p > q * h -> "Potongan tidak boleh lebih dari harga."
+                    else -> null
+                }
+                if (galat == null) {
+                    onSimpan(ItemStruk(nama.trim(), q, h, q * h, p, kategori, false))
+                }
+            }) { Text("Simpan") }
+        },
+        dismissButton = {
+            Row {
+                if (onHapus != null) TextButton(onClick = onHapus) { Text("Hapus", color = Warna.Maroon) }
+                TextButton(onClick = onBatal) { Text("Batal") }
+            }
+        },
+    )
+}

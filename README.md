@@ -3,12 +3,12 @@
 Aplikasi Android untuk mencatat belanja dari **struk Alfamart dan Indomaret**. Foto struknya,
 lalu barang, harga, potongan, dan total masuk sendiri ke catatan belanja.
 
-> Status: **tahap awal.** Modul inti (`struk-core`), yaitu pembaca struk dan logika semua fitur, sudah jadi dan teruji.
-> Aplikasi Android (kamera, OCR, penyimpanan, layar) sedang dibangun.
+> Status: **versi 0.1 (uji coba).** Modul inti sudah teruji dengan struk Alfamart asli. Aplikasi Android
+> dibangun otomatis oleh GitHub Actions; APK-nya bisa diunduh dari tab Actions.
 
 ## Fitur
 
-Logika semua fitur di bawah sudah ada di `struk-core` dan teruji. Layar Android-nya menyusul.
+Logika semua fitur ada di `struk-core` dan teruji; layarnya ada di modul `app`.
 
 | Fitur | Isi |
 |---|---|
@@ -56,8 +56,27 @@ struk-core/   Inti aplikasi, Java 17 murni tanpa dependensi Android
   Kategori       tebakan kategori dari nama barang
   Angka, Rupiah  membaca dan menulis nominal rupiah
   (dan lainnya)  satu kelas per fitur, lihat tabel Fitur
-app/          Aplikasi Android (Kotlin, Jetpack Compose) — menyusul
+  SusunBaris     menyusun potongan OCR menjadi baris struk berdasarkan posisinya
+app/          Aplikasi Android (Kotlin, Jetpack Compose, minSdk 26)
+  ocr/           ML Kit Text Recognition (model ikut di APK, offline)
+  data/          penyimpanan JSON dengan AtomicFile di memori internal aplikasi
+  ui/            semua layar
+  widget/        widget layar utama
 ```
+
+## Memasang di HP
+
+1. Buka tab **Actions** di repo ini, pilih run CI terbaru yang hijau.
+2. Unduh artefak **strukin-debug-apk**, ekstrak, lalu buka `app-debug.apk` di HP Android 8 atau lebih baru.
+3. Izinkan "pasang dari sumber ini" jika diminta.
+
+Atau build sendiri di Android Studio: buka folder repo, tunggu Gradle selesai, lalu Run `app`.
+
+### Izin yang dipakai
+
+Tidak ada izin berbahaya sama sekali. Kamera dibuka lewat aplikasi kamera bawaan HP dan foto dipilih
+lewat pemilih foto Android, jadi Strukin tidak perlu izin kamera, penyimpanan, lokasi, maupun internet.
+CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau penyimpanan.
 
 ## Cara kerja pembaca struk
 
@@ -66,8 +85,10 @@ app/          Aplikasi Android (Kotlin, Jetpack Compose) — menyusul
 3. Baca baris barang `NAMA QTY HARGA SUBTOTAL`, termasuk yang nama dan angkanya terpisah dua baris.
 4. Tempelkan baris `HEMAT` / `DISKON` / `Disc.` ke barang di atasnya.
 5. Baca ringkasan: `TOTAL`, `Total Belanja`, `TUNAI`, `KEMBALI`, `QRIS`, `TOTAL ITEM`.
-6. Cocokkan jumlah barang dengan total. Jika beda, tulis peringatan berisi selisihnya
-   supaya pengguna tahu harus mengecek apa.
+6. Baris batal (`KP BRANDING (M) -1 200 -200`) mengurangi barang yang sama di atasnya.
+7. Struk tanpa `Total Belanja` memakai jumlah di baris `Total Item` dikurangi `Total Disc.`.
+8. Cocokkan jumlah barang dengan total, serta tunai − total dengan kembalian. Jika beda, tulis
+   peringatan berisi selisihnya supaya pengguna tahu harus mengecek apa.
 
 ## Menjalankan tes
 
@@ -75,10 +96,10 @@ app/          Aplikasi Android (Kotlin, Jetpack Compose) — menyusul
 ./gradlew :struk-core:test
 ```
 
-Ada 34 tes: pembaca struk (format Indomaret dan Alfamart, salah baca OCR, selisih, masukan raksasa) dan semua fitur.
+Ada 40 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026): diskon per barang, baris batal, struk tanpa Total Belanja, dan QRIS.
 
-Struk yang dipakai tes ada di `struk-core/src/test/resources/struk/`. Semuanya **buatan** yang meniru
-tata letak umum struk Alfamart dan Indomaret, bukan struk asli.
+Struk tes ada di `struk-core/src/test/resources/struk/`. File `alfamart-asli-*` diketik ulang dari struk asli
+(nama kasir disamarkan); sisanya struk buatan yang meniru tata letak Indomaret dan Alfamart.
 
 ## Lisensi
 

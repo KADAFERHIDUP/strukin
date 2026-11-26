@@ -32,7 +32,7 @@ class FiturTest {
     private static CatatanStruk catat(long id, Toko toko, String alamat, LocalDateTime waktu, ItemStruk... items) {
         List<ItemStruk> daftar = Arrays.asList(items);
         long total = daftar.stream().mapToLong(ItemStruk::bersih).sum();
-        Struk s = new Struk(toko, alamat, waktu, daftar, 0, total, null, null, "Tunai", null,
+        Struk s = new Struk(toko, null, alamat, waktu, daftar, 0, total, null, null, "Tunai", null, null,
                 Collections.emptyList());
         return new CatatanStruk(id, s);
     }
@@ -46,8 +46,8 @@ class FiturTest {
     @Test
     void ringkasanBulanMenjumlahPerTokoKategoriDanHemat() {
         ItemStruk teh = new ItemStruk("TEH PUCUK", 2, 3_500, 7_000, 1_000, Kategori.MINUMAN, false);
-        Struk s1 = new Struk(Toko.INDOMARET, null, t(11, 3, 19), Arrays.asList(teh, item("INDOMIE GORENG", 2, 3_100)),
-                500, null, null, null, null, null, Collections.emptyList());
+        Struk s1 = new Struk(Toko.INDOMARET, null, null, t(11, 3, 19), Arrays.asList(teh, item("INDOMIE GORENG", 2, 3_100)),
+                500, null, null, null, null, null, null, Collections.emptyList());
         List<CatatanStruk> semua = Arrays.asList(
                 new CatatanStruk(1, s1),
                 catat(2, Toko.ALFAMART, null, t(11, 10, 8), item("AQUA 600ML", 1, 3_500)),
@@ -241,8 +241,8 @@ class FiturTest {
         ItemStruk a = item("AQUA", 1, 3_500);        // milik Ahmad
         ItemStruk b = item("INDOMIE", 3, 3_100);      // dibagi Ahmad & Budi: 9.300
         ItemStruk c = item("GALON", 1, 20_000);       // semua
-        Struk s = new Struk(Toko.INDOMARET, null, t(11, 1, 20), Arrays.asList(a, b, c), 1_000, null, null, null,
-                null, null, Collections.emptyList());
+        Struk s = new Struk(Toko.INDOMARET, null, null, t(11, 1, 20), Arrays.asList(a, b, c), 1_000, null, null, null,
+                null, null, null, Collections.emptyList());
         List<String> orang = Arrays.asList("Ahmad", "Budi", "Citra");
         Map<Integer, Set<String>> pemilik = new HashMap<>();
         pemilik.put(0, new HashSet<>(Collections.singletonList("Ahmad")));

@@ -38,7 +38,7 @@ public final class Cadangan {
     public static final class GagalDibuka extends Exception {
         private static final long serialVersionUID = 1L;
 
-        GagalDibuka(String pesan) {
+        public GagalDibuka(String pesan) {
             super(pesan);
         }
     }

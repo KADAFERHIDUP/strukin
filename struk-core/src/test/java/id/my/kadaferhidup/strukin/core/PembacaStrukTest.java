@@ -68,7 +68,7 @@ class PembacaStrukTest {
         assertEquals(Kategori.KEBUTUHAN_RUMAH, s.items().get(2).kategori());
         assertEquals(31_700L, s.total());
         assertTrue(s.cocok());
-        assertEquals("Qris", s.metodeBayar());
+        assertEquals("QRIS", s.metodeBayar());
         assertNull(s.tunai());
         assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
     }
@@ -179,5 +179,103 @@ class PembacaStrukTest {
     void nominalRaksasaDitolakBukanOverflow() {
         Struk s = pembaca.baca("INDOMARET\nBARANG ANEH 1 9,999,999,999 9,999,999,999\nTOTAL 1,000");
         assertTrue(s.items().isEmpty(), "nominal di atas Rp1 miliar dianggap salah baca");
+    }
+
+    // ---------- Struk Alfamart asli (Batuphat, November 2026) ----------
+
+    @Test
+    void alfamartAsliDenganDiskonDanTotalBelanja() throws IOException {
+        Struk s = pembaca.baca(struk("alfamart-asli-22nov.txt"));
+        assertEquals(Toko.ALFAMART, s.toko());
+        assertEquals("BATUPHAT LHOKS", s.cabang());
+        assertEquals("Alfamart Batuphat Lhoks", s.namaTampil());
+        assertEquals("JL. LINTAS MEDAN - BANDA ACEH MUARA SATU", s.alamat());
+        assertEquals(LocalDateTime.of(2026, 11, 22, 23, 36, 3), s.waktu());
+        assertEquals(4, s.items().size());
+        assertEquals("BVITA GVA 1L", s.items().get(0).nama());
+        assertEquals(Kategori.MINUMAN, s.items().get(0).kategori());
+        assertEquals(1_800L, s.items().get(1).potongan(), "Disc. menempel ke kacang Garuda");
+        assertEquals(Kategori.CAMILAN, s.items().get(1).kategori());
+        assertEquals(3L, s.items().get(2).qty());
+        assertEquals(Kategori.MAKANAN_INSTAN, s.items().get(2).kategori());
+        assertEquals(Kategori.KEBUTUHAN_RUMAH, s.items().get(3).kategori());
+        assertEquals(53_300L, s.total());
+        assertTrue(s.cocok());
+        assertEquals(100_000L, s.tunai());
+        assertEquals(46_700L, s.kembali());
+        assertEquals(4, s.jumlahItemTertulis());
+        assertEquals(9_109L, s.poinMember());
+        assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
+    }
+
+    @Test
+    void alfamartAsliTanpaTotalBelanjaDanAdaBarisBatal() throws IOException {
+        Struk s = pembaca.baca(struk("alfamart-asli-18nov.txt"));
+        assertEquals(4, s.items().size(), "kantong yang dibatalkan (-1) hilang");
+        assertEquals("SRBJADI TWR PTH", s.items().get(3).nama());
+        assertEquals(Kategori.MAKANAN, s.items().get(3).kategori());
+        assertEquals(Kategori.SUSU_BAYI, s.items().get(1).kategori());
+        assertEquals(38_000L, s.total(), "diambil dari baris Total Item");
+        assertTrue(s.cocok());
+        assertEquals(0L, s.kembali());
+        assertEquals(LocalDateTime.of(2026, 11, 18, 23, 17, 15), s.waktu());
+        assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
+    }
+
+    @Test
+    void alfamartAsliSederhana() throws IOException {
+        Struk s = pembaca.baca(struk("alfamart-asli-12nov.txt"));
+        assertEquals(3, s.items().size());
+        assertEquals(16_900L, s.total());
+        assertTrue(s.cocok());
+        assertEquals(18_000L, s.tunai());
+        assertEquals(1_100L, s.kembali());
+        assertEquals(8_862L, s.poinMember());
+        assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
+    }
+
+    @Test
+    void alfamartAsliQrisDenganDuaDiskon() throws IOException {
+        Struk s = pembaca.baca(struk("alfamart-asli-09nov-qris.txt"));
+        assertEquals(7, s.items().size());
+        assertEquals(600L, s.items().get(2).potongan());
+        assertEquals(5_200L, s.items().get(4).potongan());
+        assertEquals(Kategori.SUSU_BAYI, s.items().get(4).kategori(), "FF SKM = susu kental manis");
+        assertEquals(51_300L, s.total());
+        assertEquals(5_800L, s.totalPotongan());
+        assertTrue(s.cocok());
+        assertEquals("QRIS", s.metodeBayar());
+        assertNull(s.tunai());
+        assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
+    }
+
+    @Test
+    void totalItemSajaTanpaKembalianYangCocokDiperingatkan() {
+        Struk s = pembaca.baca("ALFAMART\n01-11-2026 10:00\nTEH 1 3,000 3,000\nTotal Item 1 3,000\n"
+                + "Tunai 5,000\nKembalian 1,000");
+        assertEquals(3_000L, s.total());
+        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("Total Item")), s.peringatan().toString());
+    }
+
+    @Test
+    void kolomOcrYangTerpisahDisusunUlangPerBaris() {
+        java.util.List<SusunBaris.Potongan> p = java.util.Arrays.asList(
+                // blok nama (kiri), terbaca duluan
+                new SusunBaris.Potongan("INDOMIE CIJO85G", 20, 500, 300, 530),
+                new SusunBaris.Potongan("TEBS COOL 330ML", 20, 540, 300, 570),
+                // blok angka (kanan), sedikit miring
+                new SusunBaris.Potongan("3", 360, 502, 375, 531),
+                new SusunBaris.Potongan("3,400", 420, 501, 500, 529),
+                new SusunBaris.Potongan("10,200", 540, 503, 620, 532),
+                new SusunBaris.Potongan("1", 360, 543, 375, 572),
+                new SusunBaris.Potongan("6,200", 420, 541, 500, 570),
+                new SusunBaris.Potongan("6,200", 540, 542, 620, 571),
+                new SusunBaris.Potongan("Total Item 2 16,400", 20, 600, 620, 630));
+        String teks = SusunBaris.susun(p);
+        assertEquals("INDOMIE CIJO85G 3 3,400 10,200\nTEBS COOL 330ML 1 6,200 6,200\nTotal Item 2 16,400\n", teks);
+        Struk s = pembaca.baca("ALFAMART\n" + teks);
+        assertEquals(2, s.items().size());
+        assertEquals(16_400L, s.total());
+        assertEquals("", SusunBaris.susun(java.util.Collections.emptyList()));
     }
 }

@@ -1,12 +1,12 @@
 package id.my.kadaferhidup.strukin.core;
 
-import java.util.Collections;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalLong;
@@ -32,6 +32,7 @@ public final class PembacaStruk {
     private static final Pattern POTONGAN = Pattern.compile(
             "(?<![A-Z])(DISC|DISK|DISKON|POTONGAN|POT|HEMAT|PROMO|VOUCHER)(?![A-Z])");
     private static final Pattern TOTAL = Pattern.compile("^TOTAL(?![A-Z])");
+    private static final Pattern POIN = Pattern.compile("^[A-Z]?-?POIN ANDA:? ?(\\d{1,3}(?:[.,]\\d{3})*|\\d{1,9})$");
     private static final Pattern HURUF = Pattern.compile("[A-Za-z]");
     private static final Pattern BERPEMISAH = Pattern.compile("\\(?-?(RP\\.?)?\\d{1,3}([.,]\\d{3})+\\)?-?");
     private static final List<String> BAYAR_NON_TUNAI = Arrays.asList(
@@ -46,7 +47,8 @@ public final class PembacaStruk {
         List<String> peringatan = new ArrayList<>();
         if (teks == null || teks.trim().isEmpty()) {
             peringatan.add("Tidak ada teks yang terbaca dari foto. Coba foto ulang dengan cahaya lebih terang.");
-            return new Struk(Toko.TIDAK_DIKENAL, null, null, Collections.emptyList(), 0, null, null, null, null, null, peringatan);
+            return new Struk(Toko.TIDAK_DIKENAL, null, null, null, Collections.<ItemStruk>emptyList(), 0, null, null,
+                    null, null, null, null, peringatan);
         }
         if (teks.length() > MAKS_KARAKTER) {
             teks = teks.substring(0, MAKS_KARAKTER);
@@ -64,7 +66,9 @@ public final class PembacaStruk {
             }
         }
 
-        Toko toko = Toko.kenali(baris.subList(0, Math.min(8, baris.size())));
+        List<String> barisAwal = baris.subList(0, Math.min(8, baris.size()));
+        Toko toko = Toko.kenali(barisAwal);
+        String cabang = cariCabang(barisAwal, toko);
         String alamat = cariAlamat(baris);
         LocalDateTime waktu = null;
         boolean jamTerbaca = false;
@@ -81,8 +85,11 @@ public final class PembacaStruk {
         long potonganLain = 0;
         Long total = null;
         boolean totalDariBelanja = false;
+        Long jumlahKotor = null;
+        Long totalDiscTertulis = null;
         Long tunai = null;
         Long kembali = null;
+        Long poin = null;
         String metode = null;
         Integer jumlahItemTertulis = null;
         boolean ringkasan = false;
@@ -96,15 +103,30 @@ public final class PembacaStruk {
             // --- Bagian ringkasan di bawah daftar barang ---
             if (b.startsWith("TOTAL ITEM") || b.startsWith("TOTAL QTY") || b.startsWith("JUMLAH ITEM")) {
                 ringkasan = true;
-                OptionalLong n = angkaBulatPertama(tok);
-                if (n.isPresent() && n.getAsLong() <= 999) {
-                    jumlahItemTertulis = (int) n.getAsLong();
+                int posisiJumlah = indeksAngkaBulatPertama(tok);
+                if (posisiJumlah >= 0) {
+                    long n = Long.parseLong(tok[posisiJumlah].replace(":", ""));
+                    if (n <= 999) {
+                        jumlahItemTertulis = (int) n;
+                    }
+                }
+                // "Total Item 4 55,100": jumlah harga sebelum diskon, dipakai jika TOTAL tidak tercetak.
+                int terakhir = tok.length - 1;
+                if (terakhir > posisiJumlah && posisiJumlah >= 0) {
+                    OptionalLong kotor = Angka.rupiah(tok[terakhir]);
+                    if (kotor.isPresent() && kotor.getAsLong() >= 0) {
+                        jumlahKotor = kotor.getAsLong();
+                    }
                 }
                 barisSebelumnyaItem = false;
                 continue;
             }
             if (TOTAL.matcher(b).find() && POTONGAN.matcher(b).find()) {
-                ringkasan = true; // "TOTAL DISKON" / "TOTAL HEMAT": informasi saja, sudah dihitung dari barisnya
+                ringkasan = true; // "Total Disc." / "TOTAL HEMAT": sudah dihitung dari barisnya
+                OptionalLong n = nominalTerakhir(tok, false);
+                if (n.isPresent()) {
+                    totalDiscTertulis = Math.abs(n.getAsLong());
+                }
                 barisSebelumnyaItem = false;
                 continue;
             }
@@ -150,6 +172,13 @@ public final class PembacaStruk {
                 continue;
             }
             if (ringkasan) {
+                Matcher mp = POIN.matcher(b);
+                if (mp.find() && poin == null) {
+                    OptionalLong n = Angka.rupiah(mp.group(1));
+                    if (n.isPresent()) {
+                        poin = n.getAsLong();
+                    }
+                }
                 continue; // PPN, DPP, info member, dan kaki struk lainnya
             }
 
@@ -170,6 +199,13 @@ public final class PembacaStruk {
                 }
             }
 
+            // --- Baris batal: "KP BRANDING (M) -1 200 -200" ---
+            if (batalkan(tok, items)) {
+                barisSebelumnyaItem = false;
+                namaTertunda = null;
+                continue;
+            }
+
             // --- Baris barang ---
             ItemStruk item = barisBarang(tok);
             if (item == null && namaTertunda != null) {
@@ -185,6 +221,12 @@ public final class PembacaStruk {
             namaTertunda = bolehJadiNama(b) ? asli : null;
         }
 
+        boolean totalDariKotor = false;
+        if (total == null && jumlahKotor != null) {
+            total = jumlahKotor - (totalDiscTertulis == null ? 0 : totalDiscTertulis);
+            totalDariKotor = true;
+        }
+
         if (toko == Toko.TIDAK_DIKENAL) {
             peringatan.add("Toko tidak dikenali. Pilih Alfamart atau Indomaret secara manual.");
         }
@@ -196,13 +238,18 @@ public final class PembacaStruk {
         if (items.isEmpty()) {
             peringatan.add("Tidak ada barang yang terbaca. Foto ulang atau tambahkan barang secara manual.");
         }
-        long perluCek = items.stream().filter(ItemStruk::perluCek).count();
+        long perluCek = 0;
+        for (ItemStruk i : items) {
+            if (i.perluCek()) {
+                perluCek++;
+            }
+        }
         if (perluCek > 0) {
             peringatan.add(perluCek + " barang angkanya tidak konsisten dan perlu dicek.");
         }
 
-        Struk hasil = new Struk(toko, alamat, waktu, items, potonganLain, total, tunai, kembali, metode,
-                jumlahItemTertulis, peringatan);
+        Struk hasil = new Struk(toko, cabang, alamat, waktu, items, potonganLain, total, tunai, kembali, metode,
+                jumlahItemTertulis, poin, peringatan);
         List<String> akhir = new ArrayList<>(peringatan);
         if (total == null && !items.isEmpty()) {
             akhir.add("Total tidak terbaca; dipakai hasil hitung " + Rupiah.format(hasil.jumlahHitung()) + ".");
@@ -212,17 +259,56 @@ public final class PembacaStruk {
                     + Rupiah.format(total) + ". Cek barang yang terlewat atau salah baca.");
         }
         if (jumlahItemTertulis != null && !items.isEmpty()) {
-            long totalQty = items.stream().mapToLong(ItemStruk::qty).sum();
+            long totalQty = 0;
+            for (ItemStruk i : items) {
+                totalQty += i.qty();
+            }
             if (jumlahItemTertulis != items.size() && jumlahItemTertulis != totalQty) {
                 akhir.add("Struk menulis " + jumlahItemTertulis + " item, tetapi terbaca " + items.size()
                         + " baris barang.");
             }
         }
         if (total != null && tunai != null && kembali != null && tunai - total != kembali) {
-            akhir.add("Tunai dikurangi total tidak sama dengan kembalian. Cek angka pembayaran.");
+            akhir.add(totalDariKotor
+                    ? "Total dihitung dari Total Item, tetapi tidak cocok dengan tunai dan kembalian. Cek totalnya."
+                    : "Tunai dikurangi total tidak sama dengan kembalian. Cek angka pembayaran.");
         }
-        return new Struk(toko, alamat, waktu, items, potonganLain, total, tunai, kembali, metode,
-                jumlahItemTertulis, akhir);
+        return new Struk(toko, cabang, alamat, waktu, items, potonganLain, total, tunai, kembali, metode,
+                jumlahItemTertulis, poin, akhir);
+    }
+
+    /**
+     * Baris pembatalan seperti "KP BRANDING (M) -1 200 -200": mengurangi barang yang sama di atasnya.
+     * Jika tidak ada barang yang cocok, nilainya dicatat sebagai potongan umum.
+     */
+    private static boolean batalkan(String[] tok, List<ItemStruk> items) {
+        String[] t = buangPenghubung(tok);
+        if (t.length < 4 || !t[t.length - 3].startsWith("-")) {
+            return false;
+        }
+        OptionalLong q = Angka.qty(t[t.length - 3].substring(1));
+        OptionalLong h = Angka.rupiah(t[t.length - 2]);
+        OptionalLong s = Angka.rupiah(t[t.length - 1]);
+        String nama = gabung(t, 0, t.length - 3);
+        if (!q.isPresent() || !h.isPresent() || !s.isPresent() || s.getAsLong() >= 0 || !namaWajar(nama)) {
+            return false;
+        }
+        long qty = q.getAsLong();
+        String kunci = PantauHarga.kunci(nama);
+        for (int i = items.size() - 1; i >= 0; i--) {
+            ItemStruk lama = items.get(i);
+            if (PantauHarga.kunci(lama.nama()).equals(kunci) && lama.hargaSatuan() == h.getAsLong()) {
+                if (lama.qty() <= qty) {
+                    items.remove(i);
+                } else {
+                    long sisa = lama.qty() - qty;
+                    items.set(i, new ItemStruk(lama.nama(), sisa, lama.hargaSatuan(), sisa * lama.hargaSatuan(),
+                            Math.min(lama.potongan(), sisa * lama.hargaSatuan()), lama.kategori(), lama.perluCek()));
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /** "NAMA BARANG QTY HARGA SUBTOTAL" dalam satu baris. Null jika bukan baris barang. */
@@ -281,9 +367,13 @@ public final class PembacaStruk {
     }
 
     private static String[] buangPenghubung(String[] tok) {
-        return Arrays.stream(tok)
-                .filter(x -> !x.isEmpty() && !x.equalsIgnoreCase("x") && !x.equals("@") && !x.equals(":"))
-                .toArray(String[]::new);
+        List<String> hasil = new ArrayList<>();
+        for (String x : tok) {
+            if (!x.isEmpty() && !x.equalsIgnoreCase("x") && !x.equals("@") && !x.equals(":")) {
+                hasil.add(x);
+            }
+        }
+        return hasil.toArray(new String[0]);
     }
 
     private static String gabung(String[] t, int dari, int sampai) {
@@ -342,28 +432,81 @@ public final class PembacaStruk {
         return OptionalLong.empty();
     }
 
-    private static OptionalLong angkaBulatPertama(String[] tok) {
-        for (String x : tok) {
-            String y = x.replace(":", "");
-            if (y.matches("\\d{1,3}")) {
-                return OptionalLong.of(Long.parseLong(y));
+    private static int indeksAngkaBulatPertama(String[] tok) {
+        for (int i = 0; i < tok.length; i++) {
+            if (tok[i].replace(":", "").matches("\\d{1,3}")) {
+                return i;
             }
         }
-        return OptionalLong.empty();
+        return -1;
     }
 
     private static String cariNonTunai(String b) {
         String tanpaSpasi = b.replace(" ", "");
         for (String k : BAYAR_NON_TUNAI) {
-            if (tanpaSpasi.startsWith(k.replace(" ", ""))) {
-                return switch (k) {
-                    case "KREDIT", "CREDIT" -> "Kartu kredit";
-                    case "DEBIT" -> "Debit";
-                    case "I.SAKU", "ISAKU" -> "i.saku";
-                    case "E-MONEY", "EMONEY" -> "e-money";
-                    default -> k.charAt(0) + k.substring(1).toLowerCase(Locale.ROOT);
-                };
+            if (tanpaSpasi.startsWith(k)) {
+                switch (k) {
+                    case "KREDIT":
+                    case "CREDIT":
+                        return "Kartu kredit";
+                    case "DEBIT":
+                        return "Debit";
+                    case "I.SAKU":
+                    case "ISAKU":
+                        return "i.saku";
+                    case "E-MONEY":
+                    case "EMONEY":
+                        return "e-money";
+                    case "GOPAY":
+                        return "GoPay";
+                    case "SHOPEEPAY":
+                        return "ShopeePay";
+                    case "LINKAJA":
+                        return "LinkAja";
+                    case "ASTRAPAY":
+                        return "AstraPay";
+                    case "BRIZZI":
+                        return "BRIZZI";
+                    case "FLAZZ":
+                        return "Flazz";
+                    default:
+                        return k; // QRIS, OVO, DANA
+                }
             }
+        }
+        return null;
+    }
+
+    /** "ALFAMART BATUPHAT LHOKS / 0812..." menjadi "BATUPHAT LHOKS". */
+    private static String cariCabang(List<String> barisAwal, Toko toko) {
+        if (toko == Toko.TIDAK_DIKENAL) {
+            return null;
+        }
+        for (String asli : barisAwal) {
+            String b = asli.toUpperCase(Locale.ROOT);
+            int posisi = -1;
+            int panjang = 0;
+            for (String k : new String[] {"ALFAMART", "ALFAMIDI", "INDOMARET"}) {
+                int p = b.indexOf(k);
+                if (p >= 0) {
+                    posisi = p;
+                    panjang = k.length();
+                    break;
+                }
+            }
+            if (posisi < 0) {
+                continue;
+            }
+            String sisa = b.substring(posisi + panjang);
+            int garis = sisa.indexOf('/');
+            if (garis >= 0) {
+                sisa = sisa.substring(0, garis);
+            }
+            sisa = sisa.replaceAll("[^A-Z0-9 .()-]", " ").trim().replaceAll(" {2,}", " ");
+            if (sisa.startsWith("JL") || sisa.length() < 3 || sisa.length() > 40 || !HURUF.matcher(sisa).find()) {
+                return null;
+            }
+            return sisa;
         }
         return null;
     }
@@ -374,11 +517,22 @@ public final class PembacaStruk {
             if (b.startsWith("JL") || b.startsWith("JALAN")) {
                 return baris.get(i);
             }
+            int jl = b.indexOf(" JL.");
+            if (jl > 0 && Toko.kenali(Collections.singletonList(b)) != Toko.TIDAK_DIKENAL) {
+                return baris.get(i).substring(jl + 1); // "ALFAMART JL. BANDA SAKTI"
+            }
         }
         return null;
     }
 
-    private record Waktu(LocalDateTime waktu, boolean adaJam) {
+    private static final class Waktu {
+        final LocalDateTime waktu;
+        final boolean adaJam;
+
+        Waktu(LocalDateTime waktu, boolean adaJam) {
+            this.waktu = waktu;
+            this.adaJam = adaJam;
+        }
     }
 
     private static Waktu cariWaktu(String baris) {

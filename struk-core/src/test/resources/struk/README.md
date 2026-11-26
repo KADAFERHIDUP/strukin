@@ -1,2 +1,6 @@
-Semua struk di folder ini **buatan (sintetis)** untuk tes, meniru tata letak umum struk
-Alfamart dan Indomaret. Bukan struk asli: nama jalan, NPWP, nomor bon dan kasir hanyalah contoh.
+Struk untuk tes.
+
+- `alfamart-asli-*.txt`: ketikan ulang dari struk digital Alfamart asli milik pemilik proyek
+  (Alfamart Batuphat, Lhokseumawe, November 2026). Nama kasir disamarkan menjadi `XXXXXX`.
+- File lain: struk **buatan (sintetis)** yang meniru tata letak umum struk Alfamart dan Indomaret,
+  bukan struk asli. Nama jalan, NPWP, nomor bon, dan kasir di dalamnya hanyalah contoh.

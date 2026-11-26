@@ -1,0 +1,536 @@
+package id.my.kadaferhidup.strukin.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import id.my.kadaferhidup.strukin.core.Anggaran
+import id.my.kadaferhidup.strukin.core.Cadangan
+import id.my.kadaferhidup.strukin.core.CatatanStruk
+import id.my.kadaferhidup.strukin.core.DeteksiDobel
+import id.my.kadaferhidup.strukin.core.EksporCsv
+import id.my.kadaferhidup.strukin.core.ItemStruk
+import id.my.kadaferhidup.strukin.core.Kategori
+import id.my.kadaferhidup.strukin.core.KunciPin
+import id.my.kadaferhidup.strukin.core.PantauHarga
+import id.my.kadaferhidup.strukin.core.PembacaStruk
+import id.my.kadaferhidup.strukin.core.Struk
+import id.my.kadaferhidup.strukin.core.Toko
+import id.my.kadaferhidup.strukin.data.BarangDaftar
+import id.my.kadaferhidup.strukin.data.Gudang
+import id.my.kadaferhidup.strukin.data.Pengaturan
+import id.my.kadaferhidup.strukin.data.StrukJson
+import id.my.kadaferhidup.strukin.ocr.Ocr
+import id.my.kadaferhidup.strukin.widget.StrukinWidget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.util.concurrent.Executors
+
+sealed interface Layar {
+    data object Pembuka : Layar
+    data object Beranda : Layar
+    data object Riwayat : Layar
+    data object Statistik : Layar
+    data object Lainnya : Layar
+    data object Pindai : Layar
+    data object Periksa : Layar
+    data class Detail(val id: Long) : Layar
+    data object HalPantau : Layar
+    data object HalAnggaran : Layar
+    data object HalDaftar : Layar
+    data class HalPatungan(val id: Long) : Layar
+    data object HalToko : Layar
+    data object Keamanan : Layar
+    data object AturPin : Layar
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val gudang = Gudang(app)
+    /** Semua tulis ke disk lewat satu antrean supaya urutannya tidak pernah tertukar. */
+    private val penulis = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val pembaca = PembacaStruk()
+
+    private val _struk = MutableStateFlow<List<CatatanStruk>>(emptyList())
+    val struk: StateFlow<List<CatatanStruk>> = _struk
+    private val _setel = MutableStateFlow(Pengaturan())
+    val setel: StateFlow<Pengaturan> = _setel
+
+    val tumpukan = mutableStateListOf<Layar>()
+    val layar: Layar? get() = tumpukan.lastOrNull()
+
+    var draf by mutableStateOf<Struk?>(null)
+        private set
+    var drafId by mutableStateOf<Long?>(null)
+        private set
+    private var drafFoto: File? = null
+
+    var sibuk by mutableStateOf<String?>(null)
+        private set
+    var pesan by mutableStateOf<String?>(null)
+    var terkunci by mutableStateOf(false)
+        private set
+    var dobel by mutableStateOf<CatatanStruk?>(null)
+    var siap by mutableStateOf(false)
+        private set
+    /** Diset saat aplikasi dibuka dari tombol "Pindai struk" di widget. */
+    var mintaPindai by mutableStateOf(false)
+
+    private var keluarSengaja = false
+    private var waktuKeluar = 0L
+
+    init {
+        viewModelScope.launch {
+            val (s, p) = withContext(Dispatchers.IO) { gudang.muatStruk() to gudang.muatPengaturan() }
+            _struk.value = s
+            _setel.value = p
+            terkunci = p.pinAktif
+            tumpukan.add(if (p.sudahMulai) Layar.Beranda else Layar.Pembuka)
+            siap = true
+        }
+    }
+
+    // ---------------- Navigasi ----------------
+
+    fun buka(l: Layar) {
+        tumpukan.add(l)
+    }
+
+    fun keTab(l: Layar) {
+        tumpukan.clear()
+        tumpukan.add(l)
+    }
+
+    /** True jika ada layar yang ditutup; false jika sudah di layar paling bawah. */
+    fun kembali(): Boolean {
+        if (tumpukan.size <= 1) return false
+        tumpukan.removeAt(tumpukan.lastIndex)
+        return true
+    }
+
+    // ---------------- Kunci aplikasi ----------------
+
+    /** Dipanggil sebelum membuka kamera, galeri, peta, atau pemilih file supaya tidak langsung dikunci. */
+    fun keluarSebentar() {
+        keluarSengaja = true
+    }
+
+    fun saatBerhenti() {
+        if (!keluarSengaja) waktuKeluar = System.currentTimeMillis()
+    }
+
+    fun saatMulai() {
+        if (keluarSengaja) {
+            keluarSengaja = false
+            return
+        }
+        if (_setel.value.pinAktif && waktuKeluar > 0) terkunci = true
+        waktuKeluar = 0
+    }
+
+    /** Mengembalikan pesan untuk pengguna, atau null jika PIN benar. */
+    fun cobaPin(pin: CharArray, hasil: (String?) -> Unit) {
+        val p = _setel.value
+        val hash = p.hashPin() ?: run { terkunci = false; hasil(null); return }
+        viewModelScope.launch {
+            val penjaga = KunciPin.Penjaga(Clock.systemUTC(), p.pinGagal, Instant.ofEpochMilli(p.terkunciSampai))
+            val benar = withContext(Dispatchers.Default) { penjaga.coba(pin, hash) }
+            KunciPin.hapus(pin)
+            simpanSetel(p.copy(pinGagal = penjaga.gagal(), terkunciSampai = penjaga.terkunciSampai().toEpochMilli()))
+            if (benar) {
+                terkunci = false
+                hasil(null)
+            } else if (penjaga.terkunci()) {
+                hasil("Terlalu banyak salah. Coba lagi dalam ${penjaga.sisaJeda().seconds} detik.")
+            } else {
+                val sisa = KunciPin.GAGAL_SEBELUM_JEDA - penjaga.gagal()
+                hasil(if (sisa > 0) "PIN salah. $sisa kali lagi sebelum dikunci sementara." else "PIN salah.")
+            }
+        }
+    }
+
+    fun bukaDenganBiometrik() {
+        terkunci = false
+        simpanSetel(_setel.value.copy(pinGagal = 0, terkunciSampai = 0))
+    }
+
+    fun aturPin(pin: CharArray, selesai: (String?) -> Unit) {
+        val alasan = KunciPin.alasanDitolak(pin)
+        if (alasan != null) {
+            selesai(alasan)
+            return
+        }
+        viewModelScope.launch {
+            val h = withContext(Dispatchers.Default) { KunciPin.buat(pin) }
+            KunciPin.hapus(pin)
+            simpanSetel(_setel.value.denganPin(h))
+            selesai(null)
+        }
+    }
+
+    fun matikanPin() = simpanSetel(_setel.value.denganPin(null))
+
+    fun setBiometrik(aktif: Boolean) = simpanSetel(_setel.value.copy(biometrik = aktif))
+    fun setLayarAman(aktif: Boolean) = simpanSetel(_setel.value.copy(layarAman = aktif))
+
+    fun selesaiPembuka(nama: String) {
+        simpanSetel(_setel.value.copy(nama = nama.trim().take(40), sudahMulai = true))
+        keTab(Layar.Beranda)
+    }
+
+    // ---------------- Pindai & periksa ----------------
+
+    fun prosesFoto(uri: Uri) {
+        sibuk = "Membaca struk…"
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val salinan = withContext(Dispatchers.IO) { salinKeDraf(uri) }
+                val teks = Ocr.bacaTeks(app, Uri.fromFile(salinan))
+                val hasil = terapkanKategoriPilihan(pembaca.baca(teks))
+                drafFoto = salinan
+                draf = hasil
+                drafId = null
+                buka(Layar.Periksa)
+            } catch (e: Exception) {
+                pesan = "Foto tidak bisa dibaca. Coba foto ulang dengan cahaya lebih terang."
+            } finally {
+                sibuk = null
+            }
+        }
+    }
+
+    fun manual() {
+        draf = Struk(Toko.TIDAK_DIKENAL, null, null, LocalDateTime.now().withSecond(0).withNano(0),
+            emptyList(), 0, null, null, null, null, null, null, emptyList())
+        drafId = null
+        drafFoto = null
+        buka(Layar.Periksa)
+    }
+
+    fun ubah(id: Long) {
+        val c = _struk.value.firstOrNull { it.id() == id } ?: return
+        draf = c.struk()
+        drafId = id
+        drafFoto = null
+        buka(Layar.Periksa)
+    }
+
+    fun ubahDraf(s: Struk) {
+        draf = s
+    }
+
+    /** Mengganti, menambah (index = -1), atau menghapus (item = null) satu barang di draf. */
+    fun ubahItem(index: Int, item: ItemStruk?) {
+        val d = draf ?: return
+        val items = d.items().toMutableList()
+        when {
+            item == null && index in items.indices -> items.removeAt(index)
+            item != null && index in items.indices -> {
+                if (items[index].kategori() != item.kategori()) ingatKategori(item.nama(), item.kategori())
+                items[index] = item
+            }
+            item != null -> items.add(item)
+        }
+        draf = d.denganIsi(d.toko(), d.waktu(), items, d.potonganLain(), d.total())
+    }
+
+    fun simpanDraf(paksa: Boolean = false) {
+        val d = draf ?: return
+        val semua = _struk.value
+        val idLama = drafId
+        if (idLama == null && !paksa) {
+            val sama = DeteksiDobel.cari(d, semua)
+            if (sama.isPresent) {
+                dobel = sama.get()
+                return
+            }
+        }
+        dobel = null
+        val id = idLama ?: ((semua.maxOfOrNull { it.id() } ?: 0L) + 1)
+        val catatan = CatatanStruk(id, d.denganIsi(d.toko(), d.waktu(), d.items(), d.potonganLain(), d.total()))
+        val baru = semua.filter { it.id() != id } + catatan
+        val foto = drafFoto
+        viewModelScope.launch {
+            withContext(penulis) {
+                gudang.simpanStruk(baru)
+                if (foto != null) simpanFotoKecil(foto, gudang.foto(id))
+            }
+            _struk.value = baru
+            StrukinWidget.perbarui(getApplication<Application>())
+            pesan = cekAnggaran(baru, d)
+            draf = null
+            drafId = null
+            drafFoto = null
+            while (layar is Layar.Periksa || layar is Layar.Pindai || layar is Layar.Detail) {
+                if (!kembali()) break
+            }
+            buka(Layar.Detail(id))
+        }
+    }
+
+    fun hapus(id: Long) {
+        val baru = _struk.value.filter { it.id() != id }
+        viewModelScope.launch {
+            withContext(penulis) {
+                gudang.simpanStruk(baru)
+                gudang.foto(id).delete()
+            }
+            _struk.value = baru
+            StrukinWidget.perbarui(getApplication<Application>())
+            kembali()
+            pesan = "Struk dihapus."
+        }
+    }
+
+    fun fotoStruk(id: Long): File? = gudang.foto(id).takeIf { it.exists() }
+
+    private fun cekAnggaran(semua: List<CatatanStruk>, s: Struk): String {
+        val bulan = YearMonth.from(s.waktu() ?: LocalDateTime.now())
+        val lewat = Anggaran.semuaStatus(_setel.value.anggaran, semua, bulan)
+            .filter { it.level() != Anggaran.Level.AMAN }
+        if (lewat.isEmpty()) return "Struk tersimpan."
+        val a = lewat.first()
+        return if (a.level() == Anggaran.Level.LEWAT) "Tersimpan. Anggaran ${a.label()} sudah lewat batas."
+        else "Tersimpan. Anggaran ${a.label()} terpakai ${a.persen()}%."
+    }
+
+    private fun terapkanKategoriPilihan(s: Struk): Struk {
+        val pilihan = _setel.value.kategoriPilihan
+        if (pilihan.isEmpty()) return s
+        val items = s.items().map { i ->
+            val k = pilihan[PantauHarga.kunci(i.nama())]
+            if (k == null) i else ItemStruk(i.nama(), i.qty(), i.hargaSatuan(), i.subtotal(), i.potongan(), k, i.perluCek())
+        }
+        return s.denganIsi(s.toko(), s.waktu(), items, s.potonganLain(), s.total())
+    }
+
+    private fun ingatKategori(nama: String, k: Kategori) {
+        val p = _setel.value
+        simpanSetel(p.copy(kategoriPilihan = p.kategoriPilihan + (PantauHarga.kunci(nama) to k)))
+    }
+
+    private fun salinKeDraf(uri: Uri): File {
+        val app = getApplication<Application>()
+        val dir = File(app.cacheDir, "kamera").apply { mkdirs() }
+        val tujuan = File(dir, "draf.jpg")
+        if (uri.scheme == "file" && uri.path == tujuan.path) return tujuan
+        app.contentResolver.openInputStream(uri).use { masuk ->
+            requireNotNull(masuk) { "foto tidak bisa dibuka" }
+            tujuan.outputStream().use { keluar ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = masuk.read(buf)
+                    if (n < 0) break
+                    total += n
+                    require(total <= 30L * 1024 * 1024) { "foto terlalu besar" }
+                    keluar.write(buf, 0, n)
+                }
+            }
+        }
+        return tujuan
+    }
+
+    /** Foto struk disimpan kecil (sisi terpanjang ±1600 px) dan sudah diputar sesuai EXIF. */
+    private fun simpanFotoKecil(asal: File, tujuan: File) {
+        runCatching {
+            val batas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(asal.path, batas)
+            var skala = 1
+            while (maxOf(batas.outWidth, batas.outHeight) / skala > 1600) skala *= 2
+            val bmp = BitmapFactory.decodeFile(asal.path, BitmapFactory.Options().apply { inSampleSize = skala })
+                ?: return
+            val putar = when (ExifInterface(asal.path).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+            )) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            val akhir = if (putar == 0f) bmp
+            else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(putar) }, true)
+            tujuan.outputStream().use { akhir.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        }
+        asal.delete()
+    }
+
+    // ---------------- Anggaran & daftar belanja ----------------
+
+    fun tambahAnggaran(kategori: Kategori?, batas: Long): String? {
+        val a = runCatching { Anggaran(kategori, batas) }.getOrElse { return it.message }
+        val p = _setel.value
+        simpanSetel(p.copy(anggaran = p.anggaran.filter { it.kategori() != kategori } + a))
+        return null
+    }
+
+    fun hapusAnggaran(a: Anggaran) {
+        val p = _setel.value
+        simpanSetel(p.copy(anggaran = p.anggaran - a))
+    }
+
+    fun tambahDaftar(nama: String) {
+        val n = nama.trim().take(60)
+        if (n.isEmpty()) return
+        val p = _setel.value
+        if (p.daftarBelanja.any { it.nama.equals(n, ignoreCase = true) && !it.centang }) return
+        simpanSetel(p.copy(daftarBelanja = p.daftarBelanja + BarangDaftar(n)))
+    }
+
+    fun centangDaftar(i: Int) {
+        val p = _setel.value
+        val d = p.daftarBelanja.toMutableList()
+        if (i !in d.indices) return
+        d[i] = d[i].copy(centang = !d[i].centang)
+        simpanSetel(p.copy(daftarBelanja = d))
+    }
+
+    fun hapusDaftar(i: Int) {
+        val p = _setel.value
+        val d = p.daftarBelanja.toMutableList()
+        if (i !in d.indices) return
+        d.removeAt(i)
+        simpanSetel(p.copy(daftarBelanja = d))
+    }
+
+    fun bersihkanTercentang() {
+        val p = _setel.value
+        simpanSetel(p.copy(daftarBelanja = p.daftarBelanja.filter { !it.centang }))
+    }
+
+    // ---------------- Cadangan, pulihkan, ekspor ----------------
+
+    fun buatCadangan(uri: Uri, sandi: CharArray) {
+        sibuk = "Mengunci cadangan…"
+        viewModelScope.launch {
+            try {
+                val isi = JSONObject()
+                    .put("aplikasi", "Strukin")
+                    .put("versi", 1)
+                    .put("dibuat", LocalDateTime.now().toString())
+                    .put("struk", StrukJson.daftarKeJson(_struk.value))
+                    .put("pengaturan", _setel.value.keJson(sertakanPin = false))
+                val berkas = withContext(Dispatchers.Default) {
+                    Cadangan.kunci(isi.toString().toByteArray(Charsets.UTF_8), sandi)
+                }
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt").use {
+                        requireNotNull(it).write(berkas)
+                    }
+                }
+                simpanSetel(_setel.value.copy(cadanganTerakhir = System.currentTimeMillis()))
+                pesan = "Cadangan tersimpan. Ingat sandinya: tanpa sandi, file ini tidak bisa dibuka."
+            } catch (e: IllegalArgumentException) {
+                pesan = e.message
+            } catch (e: Exception) {
+                pesan = "Cadangan gagal disimpan."
+            } finally {
+                KunciPin.hapus(sandi)
+                sibuk = null
+            }
+        }
+    }
+
+    fun pulihkan(uri: Uri, sandi: CharArray) {
+        sibuk = "Membuka cadangan…"
+        viewModelScope.launch {
+            try {
+                val berkas = withContext(Dispatchers.IO) { bacaTerbatas(uri, Cadangan.UKURAN_MAKS) }
+                val isi = withContext(Dispatchers.Default) { Cadangan.buka(berkas, sandi) }
+                val o = JSONObject(String(isi, Charsets.UTF_8))
+                val dariCadangan = StrukJson.daftarDariJson(o.getJSONArray("struk"))
+                val cadSetel = Pengaturan.dariJson(o.optJSONObject("pengaturan") ?: JSONObject())
+                var semua = _struk.value
+                var berikut = (semua.maxOfOrNull { it.id() } ?: 0L) + 1
+                var ditambah = 0
+                for (c in dariCadangan) {
+                    if (DeteksiDobel.cari(c.struk(), semua).isPresent) continue
+                    semua = semua + CatatanStruk(berikut++, c.struk())
+                    ditambah++
+                }
+                val p = _setel.value
+                val daftarGabung = (p.daftarBelanja + cadSetel.daftarBelanja).distinctBy { it.nama.lowercase() }
+                simpanSetel(
+                    p.copy(
+                        anggaran = p.anggaran.ifEmpty { cadSetel.anggaran },
+                        daftarBelanja = daftarGabung,
+                        kategoriPilihan = cadSetel.kategoriPilihan + p.kategoriPilihan,
+                    )
+                )
+                withContext(penulis) { gudang.simpanStruk(semua) }
+                _struk.value = semua
+                StrukinWidget.perbarui(getApplication<Application>())
+                pesan = if (ditambah == 0) "Semua struk di cadangan sudah ada di HP ini."
+                else "$ditambah struk dipulihkan."
+            } catch (e: Cadangan.GagalDibuka) {
+                pesan = e.message
+            } catch (e: Exception) {
+                pesan = "File cadangan tidak bisa dibaca."
+            } finally {
+                KunciPin.hapus(sandi)
+                sibuk = null
+            }
+        }
+    }
+
+    fun eksporCsv(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val csv = EksporCsv.buat(_struk.value)
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt").use {
+                        val out = requireNotNull(it)
+                        out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())) // BOM supaya Excel membaca UTF-8
+                        out.write(csv.toByteArray(Charsets.UTF_8))
+                    }
+                }
+                pesan = "CSV tersimpan."
+            } catch (e: Exception) {
+                pesan = "CSV gagal disimpan."
+            }
+        }
+    }
+
+    private fun bacaTerbatas(uri: Uri, maks: Int): ByteArray {
+        getApplication<Application>().contentResolver.openInputStream(uri).use { masuk ->
+            requireNotNull(masuk)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = masuk.read(buf)
+                if (n < 0) break
+                if (out.size() + n > maks) throw Cadangan.GagalDibuka("File terlalu besar untuk cadangan Strukin.")
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
+
+    override fun onCleared() {
+        penulis.close()
+    }
+
+    private fun simpanSetel(p: Pengaturan) {
+        _setel.value = p
+        viewModelScope.launch(penulis) { gudang.simpanPengaturan(p) }
+    }
+}
