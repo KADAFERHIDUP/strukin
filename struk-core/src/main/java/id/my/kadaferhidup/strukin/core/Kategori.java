@@ -1,5 +1,8 @@
 package id.my.kadaferhidup.strukin.core;
 
+import java.util.stream.Collectors;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -9,26 +12,26 @@ import java.util.regex.Pattern;
  * pengguna bisa mengubahnya di layar periksa, dan aplikasi menyimpan pilihan itu.
  */
 public enum Kategori {
-    ROKOK("Rokok", List.of("SAMPOERNA", "GUDANG GARAM", "DJARUM", "SURYA", "MARLBORO", "DUNHILL", "LA BOLD",
+    ROKOK("Rokok", Arrays.asList("SAMPOERNA", "GUDANG GARAM", "DJARUM", "SURYA", "MARLBORO", "DUNHILL", "LA BOLD",
             "ROKOK", "U MILD", "A MILD", "MAGNUM")),
-    SUSU_BAYI("Susu & bayi", List.of("SUSU", "MILK", "ULTRA", "DANCOW", "FRISIAN", "BEAR BRAND", "SGM",
+    SUSU_BAYI("Susu & bayi", Arrays.asList("SUSU", "MILK", "ULTRA", "DANCOW", "FRISIAN", "BEAR BRAND", "SGM",
             "BEBELAC", "LACTOGEN", "POPOK", "PAMPERS", "MAMYPOKO", "SWEETY", "MERRIES", "YAKULT", "YOGURT")),
-    MAKANAN_INSTAN("Makanan instan", List.of("INDOMIE", "MIE", "MI", "SEDAAP", "SARIMI", "SUPERMI", "POP MIE",
+    MAKANAN_INSTAN("Makanan instan", Arrays.asList("INDOMIE", "MIE", "MI", "SEDAAP", "SARIMI", "SUPERMI", "POP MIE",
             "SAMYANG", "BIHUN", "KWETIAU")),
-    MINUMAN("Minuman", List.of("AQUA", "AIR", "MINERAL", "LE MINERALE", "CLUB", "TEH", "TEA", "KOPI", "COFFEE",
+    MINUMAN("Minuman", Arrays.asList("AQUA", "AIR", "MINERAL", "LE MINERALE", "CLUB", "TEH", "TEA", "KOPI", "COFFEE",
             "KOPIKO", "NESCAFE", "GOOD DAY", "COCA COLA", "COCA-COLA", "SPRITE", "FANTA", "POCARI", "MIZONE",
             "YOU C", "FRESTEA", "SOSRO", "PUCUK", "JUICE", "JUS", "NU GREEN", "ISOTONIK")),
-    KEBUTUHAN_RUMAH("Kebutuhan rumah", List.of("SABUN", "RINSO", "SO KLIN", "SOKLIN", "DETERJEN", "DETERGEN",
+    KEBUTUHAN_RUMAH("Kebutuhan rumah", Arrays.asList("SABUN", "RINSO", "SO KLIN", "SOKLIN", "DETERJEN", "DETERGEN",
             "MOLTO", "SUNLIGHT", "MAMA LEMON", "PEMBERSIH", "WIPOL", "SUPERPELL", "BAYGON", "TISU", "TISSUE",
             "PASTA GIGI", "PEPSODENT", "CIPTADENT", "SIKAT GIGI", "SAMPO", "SHAMPO", "SHAMPOO", "LIFEBUOY",
             "LUX", "BIORE", "PEMBALUT", "CHARM", "LAURIER", "KANTONG", "PLASTIK")),
-    CAMILAN("Camilan", List.of("CHITATO", "QTELA", "TAO KAE", "TARO", "BISKUIT", "BISCUIT", "ROMA", "OREO",
+    CAMILAN("Camilan", Arrays.asList("CHITATO", "QTELA", "TAO KAE", "TARO", "BISKUIT", "BISCUIT", "ROMA", "OREO",
             "PERMEN", "COKLAT", "CHOCO", "SILVERQUEEN", "KACANG", "WAFER", "TANGO", "BENG BENG", "TOP",
             "GERY", "NABATI", "ES KRIM", "WALLS", "CORNETTO", "KRIPIK", "KERIPIK")),
-    MAKANAN("Makanan & dapur", List.of("ROTI", "SARI ROTI", "NUGGET", "SOSIS", "TELUR", "BERAS", "MINYAK",
+    MAKANAN("Makanan & dapur", Arrays.asList("ROTI", "SARI ROTI", "NUGGET", "SOSIS", "TELUR", "BERAS", "MINYAK",
             "BIMOLI", "FILMA", "SANIA", "GULA", "GARAM", "KECAP", "SAUS", "SAMBAL", "TEPUNG", "SARDEN",
             "KORNET", "MENTEGA", "MARGARIN", "SELAI", "ONIGIRI", "NASI")),
-    LAINNYA("Lainnya", List.of());
+    LAINNYA("Lainnya", Collections.emptyList());
 
     private final String label;
     private final List<Pattern> pola;
@@ -37,7 +40,7 @@ public enum Kategori {
         this.label = label;
         this.pola = kataKunci.stream()
                 .map(k -> Pattern.compile("(?<![A-Z0-9])" + Pattern.quote(k) + "(?![A-Z0-9])"))
-                .toList();
+                .collect(Collectors.toList());
     }
 
     public String label() {
@@ -46,7 +49,7 @@ public enum Kategori {
 
     /** Menebak kategori dari nama barang di struk. Urutan enum menentukan prioritas. */
     public static Kategori tebak(String namaBarang) {
-        if (namaBarang == null || namaBarang.isBlank()) {
+        if (namaBarang == null || namaBarang.trim().isEmpty()) {
             return LAINNYA;
         }
         String n = namaBarang.toUpperCase(Locale.ROOT);

@@ -27,8 +27,8 @@ public record Struk(Toko toko, String alamat, LocalDateTime waktu, List<ItemStru
 
     public Struk {
         Objects.requireNonNull(toko, "toko");
-        items = List.copyOf(items);
-        peringatan = List.copyOf(peringatan);
+        items = Salin.daftar(items);
+        peringatan = Salin.daftar(peringatan);
     }
 
     /** Jumlah semua baris barang setelah potongan, dikurangi potongan umum. */

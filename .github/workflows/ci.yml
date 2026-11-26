@@ -20,3 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Tes pembaca struk
         run: ./gradlew :struk-core:test --no-daemon
+      - name: Cek API Java yang tidak ada di Android lama
+        run: |
+          if grep -rnE '\bList\.of\(|\bMap\.of\(|\bSet\.of\(|List\.copyOf\(|Map\.copyOf\(|[^s]\.toList\(\)|isBlank\(|\.strip\(|StandardCharsets\.UTF_8\)' struk-core/src/main/java | grep -v 'Salin.java'; then
+            echo "Pakai API yang kompatibel minSdk 26 (lihat Salin.java)"; exit 1
+          fi

@@ -1,14 +1,16 @@
 package id.my.kadaferhidup.strukin.core;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 /** Jaringan minimarket yang dikenali dari kepala struk. */
 public enum Toko {
     // "NDOMARET" dan "LFAMART" ikut dicari karena OCR sering salah membaca huruf pertama (I → l, A → 4).
-    INDOMARET("Indomaret", List.of("INDOMARET", "INDOMARCO", "NDOMARET", "NDOMARCO")),
-    ALFAMART("Alfamart", List.of("ALFAMART", "ALFAMIDI", "ALFARIA", "LFAMART", "LFAMIDI")),
-    TIDAK_DIKENAL("Toko lain", List.of());
+    INDOMARET("Indomaret", Arrays.asList("INDOMARET", "INDOMARCO", "NDOMARET", "NDOMARCO")),
+    ALFAMART("Alfamart", Arrays.asList("ALFAMART", "ALFAMIDI", "ALFARIA", "LFAMART", "LFAMIDI")),
+    TIDAK_DIKENAL("Toko lain", Collections.emptyList());
 
     private final String label;
     private final List<String> kataKunci;

@@ -1,5 +1,6 @@
 package id.my.kadaferhidup.strukin.core;
 
+import java.util.Collections;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,19 +34,19 @@ public final class PembacaStruk {
     private static final Pattern TOTAL = Pattern.compile("^TOTAL(?![A-Z])");
     private static final Pattern HURUF = Pattern.compile("[A-Za-z]");
     private static final Pattern BERPEMISAH = Pattern.compile("\\(?-?(RP\\.?)?\\d{1,3}([.,]\\d{3})+\\)?-?");
-    private static final List<String> BAYAR_NON_TUNAI = List.of(
+    private static final List<String> BAYAR_NON_TUNAI = Arrays.asList(
             "QRIS", "DEBIT", "KREDIT", "CREDIT", "OVO", "GOPAY", "DANA", "SHOPEEPAY", "LINKAJA", "FLAZZ",
             "E-MONEY", "EMONEY", "BRIZZI", "I.SAKU", "ISAKU", "ASTRAPAY");
-    private static final List<String> KEPALA = List.of(
+    private static final List<String> KEPALA = Arrays.asList(
             "NPWP", "TELP", "KASIR", "STRUK", "BON", "MEMBER", "LAYANAN", "KONSUMEN", "SMS", "WA ", "PT.",
             "PT ", "TBK", "CABANG", "TERIMA KASIH", "KRITIK", "SARAN", "HARGA", "TGL", "JAM");
 
     /** Membaca teks OCR. Tidak pernah null, tidak pernah melempar untuk masukan apa pun. */
     public Struk baca(String teks) {
         List<String> peringatan = new ArrayList<>();
-        if (teks == null || teks.isBlank()) {
+        if (teks == null || teks.trim().isEmpty()) {
             peringatan.add("Tidak ada teks yang terbaca dari foto. Coba foto ulang dengan cahaya lebih terang.");
-            return new Struk(Toko.TIDAK_DIKENAL, null, null, List.of(), 0, null, null, null, null, null, peringatan);
+            return new Struk(Toko.TIDAK_DIKENAL, null, null, Collections.emptyList(), 0, null, null, null, null, null, peringatan);
         }
         if (teks.length() > MAKS_KARAKTER) {
             teks = teks.substring(0, MAKS_KARAKTER);
@@ -268,7 +269,7 @@ public final class PembacaStruk {
         OptionalLong q = Angka.qty(t[0]);
         OptionalLong h = Angka.rupiah(t[1]);
         OptionalLong s = Angka.rupiah(t[2]);
-        if (q.isEmpty() || h.isEmpty() || s.isEmpty() || h.getAsLong() <= 0 || s.getAsLong() <= 0) {
+        if (!q.isPresent() || !h.isPresent() || !s.isPresent() || h.getAsLong() <= 0 || s.getAsLong() <= 0) {
             return null;
         }
         long qty = q.getAsLong();
@@ -317,7 +318,7 @@ public final class PembacaStruk {
 
     private static boolean bolehJadiNama(String b) {
         return HURUF.matcher(b).find() && b.length() <= 60 && !bolehJadiKepala(b)
-                && Toko.kenali(List.of(b)) == Toko.TIDAK_DIKENAL && cariWaktu(b) == null;
+                && Toko.kenali(Collections.singletonList(b)) == Toko.TIDAK_DIKENAL && cariWaktu(b) == null;
     }
 
     /** Nominal paling kanan di baris, misalnya "TOTAL : 58,400". */
