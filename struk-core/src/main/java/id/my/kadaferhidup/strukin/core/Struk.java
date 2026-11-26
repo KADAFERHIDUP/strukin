@@ -1,0 +1,65 @@
+package id.my.kadaferhidup.strukin.core;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.OptionalLong;
+
+/**
+ * Hasil membaca satu struk. Field yang tidak terbaca bernilai null atau kosong,
+ * dan alasannya masuk ke {@link #peringatan()} supaya layar periksa bisa menandainya.
+ *
+ * @param toko           jaringan minimarket
+ * @param alamat         baris alamat toko jika terbaca
+ * @param waktu          tanggal dan jam transaksi
+ * @param items          barang yang terbaca
+ * @param potonganLain   potongan yang tidak menempel ke satu barang (positif)
+ * @param total          total yang tertulis di struk, jika terbaca
+ * @param tunai          uang yang dibayarkan, jika terbaca
+ * @param kembali        kembalian, jika terbaca
+ * @param metodeBayar    "Tunai", "QRIS", "Debit", dsb.
+ * @param jumlahItemTertulis "TOTAL ITEM" di struk, jika ada
+ * @param peringatan     hal yang perlu dicek pengguna, dalam bahasa Indonesia
+ */
+public record Struk(Toko toko, String alamat, LocalDateTime waktu, List<ItemStruk> items, long potonganLain,
+                    Long total, Long tunai, Long kembali, String metodeBayar, Integer jumlahItemTertulis,
+                    List<String> peringatan) {
+
+    public Struk {
+        Objects.requireNonNull(toko, "toko");
+        items = List.copyOf(items);
+        peringatan = List.copyOf(peringatan);
+    }
+
+    /** Jumlah semua baris barang setelah potongan, dikurangi potongan umum. */
+    public long jumlahHitung() {
+        long s = 0;
+        for (ItemStruk i : items) {
+            s = Math.addExact(s, i.bersih());
+        }
+        return s - potonganLain;
+    }
+
+    /** Total potongan yang dinikmati pembeli. */
+    public long totalPotongan() {
+        long s = potonganLain;
+        for (ItemStruk i : items) {
+            s += i.potongan();
+        }
+        return s;
+    }
+
+    /** True jika total tertulis ada dan sama persis dengan hasil hitung barang. */
+    public boolean cocok() {
+        return total != null && total == jumlahHitung();
+    }
+
+    /** Total yang dipakai aplikasi: yang tertulis di struk, atau hasil hitung jika total tidak terbaca. */
+    public long totalDipakai() {
+        return total != null ? total : jumlahHitung();
+    }
+
+    public OptionalLong selisih() {
+        return total == null ? OptionalLong.empty() : OptionalLong.of(total - jumlahHitung());
+    }
+}
