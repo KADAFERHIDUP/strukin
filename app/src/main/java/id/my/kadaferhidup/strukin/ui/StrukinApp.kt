@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -94,8 +95,13 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
         // di layar berikutnya. Fokus sengaja tidak dipaksa lepas (clearFocus force): itu membuat
         // ketukan pertama di layar berikutnya hilang (terbukti di tes emulator).
         val keyboard = LocalSoftwareKeyboardController.current
+        val tampilan = LocalView.current
         LaunchedEffect(layar) {
             keyboard?.hide()
+            // Setelah kolom isian yang fokus hilang dari layar, tampilan Compose ikut kehilangan fokus, dan
+            // Android memakai ketukan berikutnya hanya untuk mengambil fokus itu lagi: tombol pertama yang
+            // diketuk pengguna tidak bereaksi. Fokus dikembalikan di sini (terbukti di tes emulator).
+            if (!tampilan.hasFocus()) tampilan.requestFocus()
         }
         val pakaiNavigasi = layar is Layar.Beranda || layar is Layar.Riwayat ||
             layar is Layar.Statistik || layar is Layar.Lainnya

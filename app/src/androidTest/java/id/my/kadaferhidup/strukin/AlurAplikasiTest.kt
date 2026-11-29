@@ -449,6 +449,8 @@ class AlurAplikasiTest {
                     }
                 }
             }
+            var fokusView = "?"
+            aktivitas?.onActivity { fokusView = "fokus=" + (it.window.decorView.findFocus()?.javaClass?.simpleName ?: "tidak ada") }
             val ime = jalankan("dumpsys input_method").lines()
                 .filter { it.contains("mInputShown") || it.contains("mShowRequested") || it.contains("mServedView") }
                 .joinToString(" | ") { it.trim() }.take(400)
@@ -463,7 +465,7 @@ class AlurAplikasiTest {
                 // kembalikan callback asli (delegasi pertama yang dibungkus)
                 if (cb.javaClass.name.contains("percobaan")) Unit
             }
-            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"} [sentuhan: $sentuhan] [ime: $ime]; ")
+            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"} [$fokusView] [sentuhan: $sentuhan]; ")
             if (!sampai) {
                 compose.ketuk("Isi manual tanpa foto")
                 compose.tunggu("Periksa hasil")
