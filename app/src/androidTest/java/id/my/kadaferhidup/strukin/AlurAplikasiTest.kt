@@ -133,11 +133,20 @@ class AlurAplikasiTest {
         return (n.positionOnScreen.x + n.size.width / 2f).toInt() to (n.positionOnScreen.y + n.size.height / 2f).toInt()
     }
 
-    /** Bagian bawah layar yang tidak tertutup keyboard. */
+    /** Bagian bawah layar yang tidak tertutup keyboard (dihitung dari inset keyboard, karena aplikasi edge-to-edge). */
     private fun batasBawahTerlihat(): Int {
-        val r = android.graphics.Rect()
-        aktivitas?.onActivity { it.window.decorView.getWindowVisibleDisplayFrame(r) }
-        return if (r.bottom > 0) r.bottom else Int.MAX_VALUE
+        var batas = Int.MAX_VALUE
+        aktivitas?.onActivity { a ->
+            val v = a.window.decorView
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(v)
+            val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
+            if (insets != null && insets.isVisible(ime)) {
+                val lokasi = IntArray(2)
+                v.getLocationOnScreen(lokasi)
+                batas = lokasi[1] + v.height - insets.getInsets(ime).bottom
+            }
+        }
+        return batas
     }
 
     /**

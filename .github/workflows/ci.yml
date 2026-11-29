@@ -83,9 +83,7 @@ jobs:
           script: |
             adb logcat -c
             adb logcat -v time > logcat.txt &
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon || (adb logcat -d -s StrukinOcr > ocr.txt; exit 1)
-            adb logcat -d -s StrukinOcr > ocr.txt
-            grep -E "PERINGATAN|PERCOBAAN" ocr.txt || true
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon; S=$?; adb logcat -d -s StrukinOcr > ocr.txt; grep -E "PERINGATAN|PERCOBAAN" ocr.txt; exit $S
       - name: Tampilkan tes yang gagal
         if: failure()
         run: |
