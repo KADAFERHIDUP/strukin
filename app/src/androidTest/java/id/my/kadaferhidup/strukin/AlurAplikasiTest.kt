@@ -106,6 +106,16 @@ class AlurAplikasiTest {
         waitForIdle()
     }
 
+    /** Jendela yang sedang fokus dan semua jendela yang terlihat (dialog sistem bisa menelan ketukan). */
+    private fun jendela(): String {
+        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window windows")
+        val teks = android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
+        return teks.lines().filter {
+            it.contains("mCurrentFocus") || it.contains("mFocusedApp") || it.trimStart().startsWith("Window #") ||
+                it.contains("isOnScreen=true") || it.contains("isVisible=true")
+        }.joinToString("\n").take(5000)
+    }
+
     private fun tumpukan(): String {
         var hasil = "?"
         aktivitas?.onActivity { a ->
@@ -181,7 +191,8 @@ class AlurAplikasiTest {
             throw AssertionError(
                 "Ketukan 'Isi manual tanpa foto' tidak membuka layar periksa. Keyboard sebelum ketuk: " +
                     "$keyboardSebelum, sesudah: ${keyboardTerbuka()}. Tumpukan setelah sentuh: $tumpukanSetelahSentuh, " +
-                    "setelah aksi OnClick langsung: ${tumpukan()}\n--- Layar sebelum ketuk ---\n$sebelum", e,
+                    "setelah aksi OnClick langsung: ${tumpukan()}\n--- Jendela ---\n${jendela()}" +
+                    "\n--- Layar sebelum ketuk ---\n$sebelum", e,
             )
         }
         compose.isi("Nama tempat", "Laundry Bersih")

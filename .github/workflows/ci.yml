@@ -95,6 +95,8 @@ jobs:
                   for g in list(tc.findall('failure')) + list(tc.findall('error')):
                       print('=' * 70); print(tc.get('classname'), tc.get('name')); print((g.text or '')[:6000])
           PY
+          echo "--- ANR / crash di logcat ---"
+          grep -E "ANR in|isn't responding|FATAL EXCEPTION|AndroidRuntime" logcat.txt | head -40 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
