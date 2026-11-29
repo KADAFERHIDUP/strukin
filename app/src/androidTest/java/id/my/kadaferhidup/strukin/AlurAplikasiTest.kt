@@ -132,8 +132,17 @@ class AlurAplikasiTest {
     /** Isi struk laundry secara manual dari tombol + lalu simpan. */
     private fun simpanStrukManual() {
         compose.onNodeWithContentDescription("Pindai struk").performClick()
+        var fokusJendela = "?"
+        aktivitas?.onActivity { fokusJendela = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+        android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
         compose.ketuk("Isi manual tanpa foto")
-        compose.tunggu("Periksa hasil")
+        try {
+            compose.tunggu("Periksa hasil", ms = 5_000)
+        } catch (e: AssertionError) {
+            var sesudah = "?"
+            aktivitas?.onActivity { sesudah = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+            throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
+        }
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Tambah barang")
@@ -165,8 +174,17 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.tunggu("Halo,")
         compose.onNodeWithContentDescription("Pindai struk").performClick()
+        var fokusJendela = "?"
+        aktivitas?.onActivity { fokusJendela = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+        android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
         compose.ketuk("Isi manual tanpa foto")
-        compose.tunggu("Periksa hasil")
+        try {
+            compose.tunggu("Periksa hasil", ms = 5_000)
+        } catch (e: AssertionError) {
+            var sesudah = "?"
+            aktivitas?.onActivity { sesudah = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+            throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
+        }
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")

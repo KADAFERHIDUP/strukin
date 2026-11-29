@@ -97,6 +97,8 @@ jobs:
           PY
           echo "--- ANR / crash di logcat ---"
           grep -E "ANR in|isn't responding|FATAL EXCEPTION|AndroidRuntime" logcat.txt | head -40 || true
+          echo "--- Input yang dibuang ---"
+          grep -iE "InputDispatcher|Dropping|dropped|ViewRootImpl.*(MainActivity|strukin)" logcat.txt | grep -v "^--" | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
