@@ -2,6 +2,7 @@ package id.my.kadaferhidup.strukin.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,12 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -95,13 +98,15 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
         // di layar berikutnya. Fokus sengaja tidak dipaksa lepas (clearFocus force): itu membuat
         // ketukan pertama di layar berikutnya hilang (terbukti di tes emulator).
         val keyboard = LocalSoftwareKeyboardController.current
-        val tampilan = LocalView.current
+        // Setelah kolom isian yang fokus hilang dari layar, tidak ada lagi yang memegang fokus, dan
+        // ketukan pertama di layar berikutnya hanya dipakai untuk mengambil fokus: tombol yang diketuk
+        // pengguna tidak bereaksi (terbukti di tes emulator, 4 dari 4 kali). Karena itu wadah layar
+        // bisa difokus dan mengambil fokus setiap kali layar berganti.
+        val fokusLayar = remember { FocusRequester() }
         LaunchedEffect(layar) {
             keyboard?.hide()
-            // Setelah kolom isian yang fokus hilang dari layar, tampilan Compose ikut kehilangan fokus, dan
-            // Android memakai ketukan berikutnya hanya untuk mengambil fokus itu lagi: tombol pertama yang
-            // diketuk pengguna tidak bereaksi. Fokus dikembalikan di sini (terbukti di tes emulator).
-            if (!tampilan.hasFocus()) tampilan.requestFocus()
+            withFrameNanos { }
+            runCatching { fokusLayar.requestFocus() }
         }
         val pakaiNavigasi = layar is Layar.Beranda || layar is Layar.Riwayat ||
             layar is Layar.Statistik || layar is Layar.Lainnya
@@ -112,7 +117,10 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             bottomBar = { if (pakaiNavigasi) NavigasiBawah(vm, layar) },
         ) { padding ->
             // Jarak bilah sistem sudah dipakai di sini, jadi imePadding di dalam layar tidak menghitungnya lagi.
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                    .focusRequester(fokusLayar).focusable(),
+            ) {
                 when (layar) {
                     Layar.Pembuka -> LayarPembuka(vm)
                     Layar.Beranda -> LayarBeranda(vm, semua, setel, masuk)
