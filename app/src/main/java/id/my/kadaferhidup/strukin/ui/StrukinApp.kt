@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,7 +98,8 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = { if (pakaiNavigasi) NavigasiBawah(vm, layar) },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            // Jarak bilah sistem sudah dipakai di sini, jadi imePadding di dalam layar tidak menghitungnya lagi.
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (layar) {
                     Layar.Pembuka -> LayarPembuka(vm)
                     Layar.Beranda -> LayarBeranda(vm, semua, setel)
