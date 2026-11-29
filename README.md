@@ -5,7 +5,7 @@ laundry, SPBU, apotek, tagihan listrik/air, toko baju, sampai struk ATM. Foto st
 potongan, pajak, dan total masuk sendiri ke catatan.
 
 > Status: **versi 0.3.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
-> GitHub Actions membangun APK lalu menjalankannya di emulator Android 14: OCR sungguhan pada foto struk asli,
+> GitHub Actions membangun APK lalu menjalankannya di emulator Android 14 dan Android 11: OCR sungguhan pada foto struk asli,
 > penyimpanan data, dan alur layar utama. APK-nya bisa diunduh dari tab Actions.
 
 ## Struk yang dikenali
