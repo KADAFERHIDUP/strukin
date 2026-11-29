@@ -1,7 +1,9 @@
 package id.my.kadaferhidup.strukin
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasSetTextAction
@@ -104,6 +106,15 @@ class AlurAplikasiTest {
         waitForIdle()
     }
 
+    private fun tumpukan(): String {
+        var hasil = "?"
+        aktivitas?.onActivity { a ->
+            val vm = androidx.lifecycle.ViewModelProvider(a)[id.my.kadaferhidup.strukin.ui.AppViewModel::class.java]
+            hasil = vm.tumpukan.toList().toString() + " draf=" + (vm.draf != null) + " dobel=" + (vm.dobel != null)
+        }
+        return hasil
+    }
+
     private fun keyboardTerbuka(): Boolean {
         var terbuka = false
         aktivitas?.onActivity { a ->
@@ -164,9 +175,13 @@ class AlurAplikasiTest {
         try {
             compose.tunggu("Periksa hasil", ms = 5_000)
         } catch (e: AssertionError) {
+            val tumpukanSetelahSentuh = tumpukan()
+            compose.teks("Isi manual tanpa foto").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
             throw AssertionError(
                 "Ketukan 'Isi manual tanpa foto' tidak membuka layar periksa. Keyboard sebelum ketuk: " +
-                    "$keyboardSebelum, sesudah: ${keyboardTerbuka()}\n--- Layar sebelum ketuk ---\n$sebelum", e,
+                    "$keyboardSebelum, sesudah: ${keyboardTerbuka()}. Tumpukan setelah sentuh: $tumpukanSetelahSentuh, " +
+                    "setelah aksi OnClick langsung: ${tumpukan()}\n--- Layar sebelum ketuk ---\n$sebelum", e,
             )
         }
         compose.isi("Nama tempat", "Laundry Bersih")
