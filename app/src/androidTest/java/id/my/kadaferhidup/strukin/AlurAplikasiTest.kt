@@ -113,7 +113,7 @@ class AlurAplikasiTest {
     private fun ComposeTestRule.jari(node: SemanticsNodeInteraction) {
         waitForIdle()
         val perangkat = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        var titik = titikTengah(node)
+        var titik = titikDiam(node)
         // Tombol yang tertutup keyboard: seperti pengguna, tutup keyboard dulu lalu cari lagi tombolnya.
         if (titik.second > batasBawahTerlihat()) {
             // Seperti pengguna: tombol back menutup keyboard. Tidak dipakai saat dialog terbuka, karena
@@ -124,11 +124,24 @@ class AlurAplikasiTest {
             waitForIdle()
             node.gulirJikaBisa()
             waitForIdle()
-            titik = titikTengah(node)
+            titik = titikDiam(node)
         }
         perangkat.click(titik.first, titik.second)
         perangkat.waitForIdle()
         waitForIdle()
+    }
+
+    /** Titik tengah setelah tombol berhenti bergerak (dialog bergeser naik saat keyboard muncul). */
+    private fun ComposeTestRule.titikDiam(node: SemanticsNodeInteraction): Pair<Int, Int> {
+        var lama = titikTengah(node)
+        repeat(20) {
+            Thread.sleep(150)
+            waitForIdle()
+            val baru = titikTengah(node)
+            if (baru == lama) return baru
+            lama = baru
+        }
+        return lama
     }
 
     /** Posisi di layar (bukan di jendela), supaya tombol di dalam dialog juga kena. */
