@@ -36,6 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,11 +58,19 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
         val masuk by vm.pemasukan.collectAsStateWithLifecycle()
         val snack = remember { SnackbarHostState() }
 
+        // Pesan milik layar tempat ia muncul. Begitu pengguna pindah layar, pesan ditutup: kalau tidak,
+        // pesan di bagian bawah menutupi tombol layar berikutnya (misalnya "Isi manual tanpa foto") dan
+        // ketukan pertama pengguna mengenai pesan, bukan tombolnya (ditemukan di tes emulator).
+        var layarPesan by remember { mutableStateOf<Layar?>(null) }
         LaunchedEffect(vm.pesan) {
             vm.pesan?.let {
+                layarPesan = vm.layar
                 snack.showSnackbar(it)
                 vm.pesan = null
             }
+        }
+        LaunchedEffect(vm.layar) {
+            if (layarPesan != null && layarPesan != vm.layar) snack.currentSnackbarData?.dismiss()
         }
         LaunchedEffect(vm.mintaPindai, vm.siap, vm.terkunci) {
             if (vm.mintaPindai && vm.siap && !vm.terkunci) {

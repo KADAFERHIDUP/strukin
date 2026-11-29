@@ -154,8 +154,8 @@ class AlurAplikasiTest {
     }
 
     /**
-     * Ketuk lalu tunggu [harapan]. Jika ketukan pertama tidak sampai (terlihat di emulator setelah tombol
-     * kembali di aplikasi diketuk), dicatat sebagai PERINGATAN di logcat lalu diketuk sekali lagi.
+     * Ketuk lalu tunggu [harapan]. Jika ketukan tidak sampai, dicatat sebagai PERINGATAN di logcat lalu
+     * diketuk sekali lagi, supaya masalah seperti pesan yang menutupi tombol tetap ketahuan di log CI.
      */
     private fun ComposeTestRule.ketukLalu(teks: String, harapan: String) {
         ketuk(teks)
@@ -229,16 +229,7 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.tunggu("Halo,")
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-        compose.tunggu("Isi manual tanpa foto")
-        Thread.sleep(2_000)
-        compose.ketuk("Isi manual tanpa foto")
-        try {
-            compose.tunggu("Periksa hasil", ms = 3_000)
-        } catch (e: AssertionError) {
-            android.util.Log.w("StrukinOcr", "PERINGATAN: ketukan pertama 'Isi manual tanpa foto' (2 detik setelah layar muncul) tidak sampai, diulang")
-            compose.ketuk("Isi manual tanpa foto")
-            compose.tunggu("Periksa hasil")
-        }
+        compose.ketukLalu("Isi manual tanpa foto", "Periksa hasil")
         // Struk yang sama (tempat, total, dan waktu di struk sama) diisi lagi tanpa rincian barang.
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Tanggal dan jam", TANGGAL_STRUK)
@@ -324,11 +315,6 @@ class AlurAplikasiTest {
         repeat(2) { ketikPin("207319") }
         compose.tunggu("PIN aktif", substring = true, ms = 30_000)
         compose.tunggu("Buka dengan sidik jari")
-    }
-
-    private fun jalankan(perintah: String): String {
-        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(perintah)
-        return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
     }
 
     private fun vm(): AppViewModel {
@@ -421,73 +407,5 @@ class AlurAplikasiTest {
         assertEquals("Anggaran lewat batas", n.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Rp9.500"))
         nm.cancelAll()
-    }
-
-    /**
-     * Percobaan: ketukan yang hilang terlihat setelah kolom teks diisi. Dibandingkan: kolom diisi lewat
-     * jalur tes (SetText, tanpa keyboard) dan diketik sungguhan lewat keyboard. Hasil dicatat di logcat.
-     */
-    @Test
-    fun percobaanKetukanSetelahMengisiKolom() {
-        mulai()
-        val hasil = StringBuilder()
-        val inst = InstrumentationRegistry.getInstrumentation()
-        for ((n, cara) in listOf("jalur tes", "keyboard", "jalur tes", "keyboard").withIndex()) {
-            // Setelah ada pemasukan, ajakan "Catat" di Beranda berganti kartu sisa uang.
-            if (n == 0) compose.ketukLalu("Catat", "Catat pemasukan")
-            else compose.ketukLalu("Sisa uang ${Format.bulan(java.time.YearMonth.now())}", "Catat pemasukan")
-            compose.ketuk("Catat pemasukan")
-            if (cara == "jalur tes") {
-                compose.isi("Jumlah (Rp)", "${n + 1}000")
-            } else {
-                compose.ketuk("Jumlah (Rp)")
-                inst.sendStringSync("${n + 1}000")
-                compose.waitForIdle()
-            }
-            compose.jari(compose.onNodeWithText("Simpan"))
-            compose.tunggu("+Rp${n + 1}.000")
-            compose.kembali()
-            compose.tunggu("Halo,")
-            compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-            compose.tunggu("Isi manual tanpa foto")
-            // Catat sentuhan yang benar-benar sampai ke jendela aplikasi.
-            val sentuhan = StringBuilder()
-            aktivitas?.onActivity { a ->
-                val asli = a.window.callback
-                a.window.callback = object : android.view.Window.Callback by asli {
-                    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
-                        val r = asli.dispatchTouchEvent(e)
-                        sentuhan.append(android.view.MotionEvent.actionToString(e.actionMasked)).append("→").append(r).append(' ')
-                        return r
-                    }
-                }
-            }
-            var fokusView = "?"
-            aktivitas?.onActivity { fokusView = "fokus=" + (it.window.decorView.findFocus()?.javaClass?.simpleName ?: "tidak ada") }
-            val ime = jalankan("dumpsys input_method").lines()
-                .filter { it.contains("mInputShown") || it.contains("mShowRequested") || it.contains("mServedView") }
-                .joinToString(" | ") { it.trim() }.take(400)
-            compose.ketuk("Isi manual tanpa foto")
-            val sampai = try {
-                compose.tunggu("Periksa hasil", ms = 3_000); true
-            } catch (e: AssertionError) {
-                false
-            }
-            aktivitas?.onActivity { a ->
-                val cb = a.window.callback
-                // kembalikan callback asli (delegasi pertama yang dibungkus)
-                if (cb.javaClass.name.contains("percobaan")) Unit
-            }
-            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"} [$fokusView] [sentuhan: $sentuhan]; ")
-            if (!sampai) {
-                compose.ketuk("Isi manual tanpa foto")
-                compose.tunggu("Periksa hasil")
-            }
-            compose.kembali()
-            compose.tunggu("Isi manual tanpa foto")
-            compose.kembali()
-            compose.tunggu("Halo,")
-        }
-        android.util.Log.w("StrukinOcr", "PERCOBAAN ketukan setelah mengisi kolom: $hasil")
     }
 }
