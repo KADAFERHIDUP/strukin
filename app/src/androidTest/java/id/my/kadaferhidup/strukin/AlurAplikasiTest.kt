@@ -190,11 +190,13 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.tunggu("Halo,")
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
+        compose.tunggu("Isi manual tanpa foto")
+        Thread.sleep(2_000)
         compose.ketuk("Isi manual tanpa foto")
         try {
             compose.tunggu("Periksa hasil", ms = 3_000)
         } catch (e: AssertionError) {
-            android.util.Log.w("StrukinOcr", "PERINGATAN: ketukan pertama 'Isi manual tanpa foto' tidak sampai, diulang")
+            android.util.Log.w("StrukinOcr", "PERINGATAN: ketukan pertama 'Isi manual tanpa foto' (2 detik setelah layar muncul) tidak sampai, diulang")
             compose.ketuk("Isi manual tanpa foto")
             compose.tunggu("Periksa hasil")
         }
