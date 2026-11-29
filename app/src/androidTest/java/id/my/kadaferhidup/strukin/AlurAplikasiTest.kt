@@ -23,6 +23,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.lifecycle.ViewModelProvider
 import id.my.kadaferhidup.strukin.data.Tema
 import id.my.kadaferhidup.strukin.ui.AppViewModel
+import id.my.kadaferhidup.strukin.ui.Format
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -405,17 +406,29 @@ class AlurAplikasiTest {
     }
 
     /**
-     * Percobaan: apakah ketukan hilang hanya setelah tombol kembali DI APLIKASI diketuk, atau juga
-     * setelah tombol kembali sistem. Hasilnya dicatat di logcat (tag StrukinOcr), tes ini tidak gagal.
+     * Percobaan: ketukan yang hilang terlihat setelah kolom teks diisi. Dibandingkan: kolom diisi lewat
+     * jalur tes (SetText, tanpa keyboard) dan diketik sungguhan lewat keyboard. Hasil dicatat di logcat.
      */
     @Test
-    fun percobaanKetukanSetelahKembali() {
+    fun percobaanKetukanSetelahMengisiKolom() {
         mulai()
         val hasil = StringBuilder()
-        for (cara in listOf("tombol aplikasi", "tombol sistem", "tombol aplikasi", "tombol sistem")) {
-            compose.ketukLalu("Catat", "Catat pemasukan")
-            if (cara == "tombol aplikasi") compose.kembali()
-            else UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        val inst = InstrumentationRegistry.getInstrumentation()
+        for ((n, cara) in listOf("jalur tes", "keyboard", "jalur tes", "keyboard").withIndex()) {
+            // Setelah ada pemasukan, ajakan "Catat" di Beranda berganti kartu sisa uang.
+            if (n == 0) compose.ketukLalu("Catat", "Catat pemasukan")
+            else compose.ketukLalu("Sisa uang ${Format.bulan(java.time.YearMonth.now())}", "Catat pemasukan")
+            compose.ketuk("Catat pemasukan")
+            if (cara == "jalur tes") {
+                compose.isi("Jumlah (Rp)", "${n + 1}000")
+            } else {
+                compose.ketuk("Jumlah (Rp)")
+                inst.sendStringSync("${n + 1}000")
+                compose.waitForIdle()
+            }
+            compose.jari(compose.onNodeWithText("Simpan"))
+            compose.tunggu("+Rp${n + 1}.000")
+            compose.kembali()
             compose.tunggu("Halo,")
             compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
             compose.tunggu("Isi manual tanpa foto")
@@ -430,11 +443,11 @@ class AlurAplikasiTest {
                 compose.ketuk("Isi manual tanpa foto")
                 compose.tunggu("Periksa hasil")
             }
-            compose.kembali() // Periksa -> Pindai
+            compose.kembali()
             compose.tunggu("Isi manual tanpa foto")
-            compose.kembali() // Pindai -> Beranda
+            compose.kembali()
             compose.tunggu("Halo,")
         }
-        android.util.Log.w("StrukinOcr", "PERCOBAAN ketukan setelah kembali: $hasil")
+        android.util.Log.w("StrukinOcr", "PERCOBAAN ketukan setelah mengisi kolom: $hasil")
     }
 }
