@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -91,21 +90,28 @@ class AlurAplikasiTest {
      */
     private fun ComposeTestRule.ketuk(teks: String, substring: Boolean = false) {
         tunggu(teks, substring)
-        val node = teks(teks, substring).gulirJikaBisa()
+        jari(teks(teks, substring).gulirJikaBisa())
+    }
+
+    /**
+     * Ketukan lewat sistem di titik tengah node, seperti jari pengguna. Semua ketukan di tes ini memakai
+     * jalur ini; ketukan suntikan Compose (performClick) yang bercampur dengan ketukan sistem bisa
+     * membuat satu ketukan berikutnya tidak sampai, sesuatu yang tidak dialami pengguna.
+     */
+    private fun ComposeTestRule.jari(node: SemanticsNodeInteraction) {
         waitForIdle()
         // Posisi di layar (bukan di jendela), supaya tombol di dalam dialog juga kena.
         val n = node.fetchSemanticsNode()
         val x = n.positionOnScreen.x + n.size.width / 2f
         val y = n.positionOnScreen.y + n.size.height / 2f
-        val jari = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        jari.click(x.toInt(), y.toInt())
-        jari.waitForIdle()
+        val perangkat = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        perangkat.click(x.toInt(), y.toInt())
+        perangkat.waitForIdle()
         waitForIdle()
     }
 
     private fun ComposeTestRule.kembali() {
-        onAllNodesWithContentDescription("Kembali").onFirst().performClick()
-        waitForIdle()
+        jari(onAllNodesWithContentDescription("Kembali").onFirst())
     }
 
     private fun ComposeTestRule.isi(label: String, nilai: String) {
@@ -131,25 +137,16 @@ class AlurAplikasiTest {
 
     /** Isi struk laundry secara manual dari tombol + lalu simpan. */
     private fun simpanStrukManual() {
-        compose.onNodeWithContentDescription("Pindai struk").performClick()
-        var fokusJendela = "?"
-        aktivitas?.onActivity { fokusJendela = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
-        android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
+        compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
         compose.ketuk("Isi manual tanpa foto")
-        try {
-            compose.tunggu("Periksa hasil", ms = 5_000)
-        } catch (e: AssertionError) {
-            var sesudah = "?"
-            aktivitas?.onActivity { sesudah = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
-            throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
-        }
+        compose.tunggu("Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Tambah barang")
         compose.isi("Nama barang", "Cuci Setrika")
         compose.isi("Qty", "3")
         compose.isi("Harga satuan", "16.500")
-        compose.onNodeWithText("Simpan").performClick()
+        compose.jari(compose.onNodeWithText("Simpan"))
         compose.waitForIdle()
         compose.tunggu("Jumlah barang cocok dengan total struk")
         compose.ketuk("Simpan struk")
@@ -173,18 +170,9 @@ class AlurAplikasiTest {
         // Simpan struk yang sama lagi: harus muncul peringatan dobel.
         compose.kembali()
         compose.tunggu("Halo,")
-        compose.onNodeWithContentDescription("Pindai struk").performClick()
-        var fokusJendela = "?"
-        aktivitas?.onActivity { fokusJendela = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
-        android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
+        compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
         compose.ketuk("Isi manual tanpa foto")
-        try {
-            compose.tunggu("Periksa hasil", ms = 5_000)
-        } catch (e: AssertionError) {
-            var sesudah = "?"
-            aktivitas?.onActivity { sesudah = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
-            throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
-        }
+        compose.tunggu("Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
@@ -195,7 +183,7 @@ class AlurAplikasiTest {
     @Test
     fun simpanTanpaIsiDitolak() {
         mulai()
-        compose.onNodeWithContentDescription("Pindai struk").performClick()
+        compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
         compose.ketuk("Isi manual tanpa foto")
         compose.ketuk("Simpan struk")
         compose.tunggu("Isi total struk atau tambahkan barang dulu.")
@@ -213,15 +201,15 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.kembali()
 
-        compose.onNodeWithContentDescription("Riwayat").performClick()
+        compose.jari(compose.onNodeWithContentDescription("Riwayat"))
         compose.tunggu("Riwayat struk")
         compose.teks("Laundry Bersih").assertExists()
 
-        compose.onNodeWithContentDescription("Statistik").performClick()
+        compose.jari(compose.onNodeWithContentDescription("Statistik"))
         compose.tunggu("Belanja per tempat")
         compose.teks("Pola belanja").performScrollTo().assertExists()
 
-        compose.onNodeWithContentDescription("Lainnya").performClick()
+        compose.jari(compose.onNodeWithContentDescription("Lainnya"))
         compose.tunggu("Data & keamanan")
 
         compose.ketuk("Pantau harga")
@@ -231,7 +219,7 @@ class AlurAplikasiTest {
         compose.ketuk("Anggaran")
         compose.ketuk("Tambah anggaran")
         compose.isi("Batas sebulan", "1.500.000")
-        compose.onNodeWithText("Simpan").performClick()
+        compose.jari(compose.onNodeWithText("Simpan"))
         compose.tunggu("Semua belanja")
         compose.teks("Rp49.500", substring = true).assertExists()
         compose.kembali()
@@ -255,15 +243,14 @@ class AlurAplikasiTest {
     /** Tombol angka papan PIN; diambil yang paling atas (terakhir digambar) bila ada teks serupa di bawahnya. */
     private fun ketikPin(pin: String) {
         pin.forEach { c ->
-            compose.onAllNodesWithText(c.toString()).onLast().performClick()
-            compose.waitForIdle()
+            compose.jari(compose.onAllNodesWithText(c.toString()).onLast())
         }
     }
 
     @Test
     fun buatPinDanTolakPinLemah() {
         mulai()
-        compose.onNodeWithContentDescription("Lainnya").performClick()
+        compose.jari(compose.onNodeWithContentDescription("Lainnya"))
         compose.ketuk("Kunci, cadangan & ekspor")
         compose.ketuk("PIN 6 angka")
         compose.tunggu("Buat PIN baru")
