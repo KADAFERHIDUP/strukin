@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,10 +70,11 @@ fun LayarPindai(vm: AppViewModel) {
             Modifier.weight(1f).fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
-            Text("Foto struk Alfamart atau Indomaret", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Foto struk apa saja", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Luruskan struk, pastikan terang, dan baris TOTAL ikut terfoto. Screenshot struk digital " +
-                    "dari aplikasi Alfagift atau i.saku juga bisa dipilih dari galeri.",
+                "Alfamart, Indomaret, laundry, SPBU, rumah makan, apotek, tagihan, sampai struk ATM. " +
+                    "Luruskan struk, pastikan terang, dan baris TOTAL ikut terfoto. Screenshot struk digital " +
+                    "dari Alfagift atau aplikasi bank juga bisa dipilih dari galeri.",
                 color = Warna.AbuMuda, fontSize = 14.sp,
             )
             Text(
@@ -130,8 +132,10 @@ fun LayarPeriksa(vm: AppViewModel) {
         return
     }
     var editIndex by remember { mutableIntStateOf(-2) } // -2: tidak ada dialog, -1: barang baru
-    var teksWaktu by remember(d.waktu()) { mutableStateOf(d.waktu()?.format(Format.ISIAN) ?: "") }
-    var teksTotal by remember(d.total()) { mutableStateOf(d.total()?.let { Format.angka(it) } ?: "") }
+    // Kunci hanya sesi draf: kalau dikunci ke nilai total, isian akan melompat saat sedang diketik.
+    var teksWaktu by remember(vm.drafSesi) { mutableStateOf(d.waktu()?.format(Format.ISIAN) ?: "") }
+    var teksTotal by remember(vm.drafSesi) { mutableStateOf(d.total()?.let { Format.angka(it) } ?: "") }
+    var teksNama by remember(vm.drafSesi) { mutableStateOf(d.namaToko() ?: "") }
 
     Column(Modifier.fillMaxSize()) {
         Surface(color = Warna.Maroon, shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)) {
@@ -149,12 +153,12 @@ fun LayarPeriksa(vm: AppViewModel) {
             }
         }
         Column(
-            Modifier.weight(1f).verticalScrollAman().padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.weight(1f).imePadding().verticalScrollAman().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Kelompok {
                 Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Toko", fontSize = 12.sp, color = Warna.Abu)
+                    Text("Tempat", fontSize = 12.sp, color = Warna.Abu)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (t in Toko.values()) {
                             FilterChip(
@@ -163,6 +167,18 @@ fun LayarPeriksa(vm: AppViewModel) {
                                 label = { Text(t.label()) },
                             )
                         }
+                    }
+                    if (d.toko() == Toko.TIDAK_DIKENAL) {
+                        OutlinedTextField(
+                            value = teksNama,
+                            onValueChange = { v ->
+                                teksNama = v.take(40)
+                                vm.ubahNamaToko(teksNama)
+                            },
+                            label = { Text("Nama tempat, mis. Laundry Bersih atau ATM BSI") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     OutlinedTextField(
                         value = teksWaktu,
@@ -242,7 +258,10 @@ fun LayarPeriksa(vm: AppViewModel) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (vm.drafId == null) TombolGaris("Foto ulang", { vm.kembali() }, Modifier.weight(1f))
+                if (vm.drafId == null) {
+                    TombolGaris(if (vm.tumpukan.getOrNull(vm.tumpukan.size - 2) is Layar.Pindai) "Foto ulang" else "Batal",
+                        { vm.kembali() }, Modifier.weight(1f))
+                }
                 TombolUtama("Simpan struk", { vm.simpanDraf() }, Modifier.weight(1f))
             }
             Jarak(12)

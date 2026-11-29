@@ -121,11 +121,24 @@ class Gudang(context: Context) {
     private val berkasSetel = AtomicFile(File(dir, "pengaturan.json"))
     val folderFoto: File = File(dir, "foto").apply { mkdirs() }
 
+    /** True jika file struk ternyata rusak saat dimuat; isinya sudah diamankan, tidak ditimpa. */
+    @Volatile
+    var adaBerkasRusak = false
+        private set
+
     @Synchronized
-    fun muatStruk(): List<CatatanStruk> = runCatching {
-        if (!berkasStruk.baseFile.exists()) emptyList()
-        else StrukJson.daftarDariJson(JSONArray(String(berkasStruk.readFully(), Charsets.UTF_8)))
-    }.getOrDefault(emptyList())
+    fun muatStruk(): List<CatatanStruk> {
+        if (!berkasStruk.baseFile.exists()) return emptyList()
+        return try {
+            StrukJson.daftarDariJson(JSONArray(String(berkasStruk.readFully(), Charsets.UTF_8)))
+        } catch (e: Exception) {
+            // Jangan pernah menimpa data yang gagal dibaca: simpan salinannya untuk dipulihkan.
+            val aman = File(dir, "struk-rusak.json")
+            if (!aman.exists()) berkasStruk.baseFile.copyTo(aman)
+            adaBerkasRusak = true
+            emptyList()
+        }
+    }
 
     @Synchronized
     fun simpanStruk(semua: List<CatatanStruk>) = tulis(berkasStruk, StrukJson.daftarKeJson(semua).toString())

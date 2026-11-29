@@ -6,11 +6,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ringkasan satu bulan untuk Beranda dan Statistik: total, jumlah struk, per toko, per kategori,
- * dan total hemat dari potongan (fitur "Total hemat").
+ * Ringkasan satu bulan untuk Beranda dan Statistik: total pengeluaran, jumlah struk, per toko,
+ * per kategori, total hemat dari potongan, dan uang yang hanya dipindah (tarik tunai, transfer,
+ * setoran) yang sengaja tidak dihitung sebagai pengeluaran.
  */
 public record RingkasanBulan(YearMonth bulan, long total, int jumlahStruk, Map<Toko, Long> perToko,
-                             Map<Kategori, Long> perKategori, long totalHemat) {
+                             Map<Kategori, Long> perKategori, long totalHemat, long uangPindah) {
 
     public RingkasanBulan {
         perToko = Salin.peta(perToko);
@@ -20,6 +21,7 @@ public record RingkasanBulan(YearMonth bulan, long total, int jumlahStruk, Map<T
     public static RingkasanBulan hitung(List<CatatanStruk> semua, YearMonth bulan) {
         long total = 0;
         long hemat = 0;
+        long pindah = 0;
         int jumlah = 0;
         Map<Toko, Long> perToko = new EnumMap<>(Toko.class);
         Map<Kategori, Long> perKategori = new EnumMap<>(Kategori.class);
@@ -28,16 +30,21 @@ public record RingkasanBulan(YearMonth bulan, long total, int jumlahStruk, Map<T
                 continue;
             }
             Struk s = c.struk();
-            long nilai = s.totalDipakai();
+            long nilai = s.pengeluaran();
             total = Math.addExact(total, nilai);
             hemat = Math.addExact(hemat, s.totalPotongan());
+            pindah = Math.addExact(pindah, s.uangPindah());
             jumlah++;
-            perToko.merge(s.toko(), nilai, Math::addExact);
+            if (nilai > 0) {
+                perToko.merge(s.toko(), nilai, Math::addExact);
+            }
             for (ItemStruk i : s.items()) {
-                perKategori.merge(i.kategori(), i.bersih(), Math::addExact);
+                if (i.kategori().pengeluaran()) {
+                    perKategori.merge(i.kategori(), i.bersih(), Math::addExact);
+                }
             }
         }
-        return new RingkasanBulan(bulan, total, jumlah, perToko, perKategori, hemat);
+        return new RingkasanBulan(bulan, total, jumlah, perToko, perKategori, hemat, pindah);
     }
 
     /** Perubahan dalam persen dibanding bulan lain, dibulatkan ke bawah. Kosong jika bulan pembanding nol. */

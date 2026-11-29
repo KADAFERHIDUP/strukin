@@ -132,13 +132,13 @@ fun TombolGaris(teks: String, onClick: () -> Unit, modifier: Modifier = Modifier
     ) { Text(teks, fontWeight = FontWeight.SemiBold) }
 }
 
-/** Kotak inisial toko: I hitam untuk Indomaret, A maroon untuk Alfamart. */
+/** Kotak inisial tempat: I hitam untuk Indomaret, A maroon untuk Alfamart, huruf awal nama untuk lainnya. */
 @Composable
-fun LambangToko(toko: Toko, ukuran: Int = 40) {
+fun LambangToko(toko: Toko, ukuran: Int = 40, nama: String? = null) {
     val (huruf, warna) = when (toko) {
         Toko.INDOMARET -> "I" to Warna.Hitam
         Toko.ALFAMART -> "A" to Warna.Maroon
-        else -> "?" to Warna.Abu
+        else -> (nama?.firstOrNull { it.isLetter() }?.uppercase() ?: "?") to Warna.MaroonMuda
     }
     Box(
         Modifier.size(ukuran.dp).clip(RoundedCornerShape(12.dp)).background(warna),

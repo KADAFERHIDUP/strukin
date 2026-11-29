@@ -42,7 +42,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        vm.saatBerhenti()
+        vm.saatBerhenti(isChangingConfigurations)
         StrukinWidget.perbarui(this)
     }
 

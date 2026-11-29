@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -194,13 +196,19 @@ private fun BarisSakelar(
     aktif: Boolean = true,
     ubah: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Seluruh baris bisa diketuk (bukan hanya sakelarnya), dan terbaca sebagai satu sakelar oleh TalkBack.
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = nilai, enabled = aktif, role = Role.Switch, onValueChange = ubah)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(judul, fontSize = 14.sp)
             if (keterangan != null) Text(keterangan, fontSize = 11.sp, color = Warna.Abu)
         }
         Switch(
-            checked = nilai, onCheckedChange = ubah, enabled = aktif,
+            checked = nilai, onCheckedChange = null, enabled = aktif,
             colors = SwitchDefaults.colors(checkedTrackColor = Warna.Maroon),
         )
     }

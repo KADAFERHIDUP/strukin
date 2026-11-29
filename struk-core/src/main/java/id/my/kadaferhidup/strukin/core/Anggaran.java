@@ -39,7 +39,7 @@ public record Anggaran(Kategori kategori, long batas) {
                 continue;
             }
             if (kategori == null) {
-                pakai = Math.addExact(pakai, c.struk().totalDipakai());
+                pakai = Math.addExact(pakai, c.struk().pengeluaran());
             } else {
                 for (ItemStruk i : c.struk().items()) {
                     if (i.kategori() == kategori) {

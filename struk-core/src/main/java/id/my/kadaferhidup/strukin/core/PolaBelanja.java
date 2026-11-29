@@ -62,10 +62,10 @@ public final class PolaBelanja {
         long total = 0;
         int n = 0;
         for (CatatanStruk c : semua) {
-            if (c.waktu() == null) {
+            long v = c.struk().pengeluaran();
+            if (c.waktu() == null || v <= 0) {
                 continue;
             }
-            long v = c.struk().totalDipakai();
             n++;
             total += v;
             perWaktu.merge(Waktu.dari(c.waktu().toLocalTime()), v, Long::sum);
@@ -74,7 +74,9 @@ public final class PolaBelanja {
                 akhirPekan += v;
             }
             for (ItemStruk i : c.struk().items()) {
-                perKategori.merge(i.kategori(), i.bersih(), Long::sum);
+                if (i.kategori().pengeluaran()) {
+                    perKategori.merge(i.kategori(), i.bersih(), Long::sum);
+                }
             }
         }
         Kategori teratas = perKategori.entrySet().stream()

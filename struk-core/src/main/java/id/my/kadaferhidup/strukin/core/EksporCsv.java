@@ -18,7 +18,7 @@ public final class EksporCsv {
 
     public static String buat(List<CatatanStruk> semua) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Tanggal,Toko,Alamat,Barang,Kategori,Qty,Harga satuan,Subtotal,Potongan,Dibayar\r\n");
+        sb.append("Tanggal,Toko,Alamat,Barang,Kategori,Qty,Harga satuan,Subtotal,Potongan,Dibayar,Dihitung belanja\r\n");
         List<CatatanStruk> urut = semua.stream()
                 .sorted(Comparator.comparing(CatatanStruk::waktu, Comparator.nullsLast(Comparator.naturalOrder())))
                 .collect(Collectors.toList());
@@ -27,7 +27,7 @@ public final class EksporCsv {
             String tgl = s.waktu() == null ? "" : TGL.format(s.waktu());
             for (ItemStruk i : s.items()) {
                 sb.append(sel(tgl)).append(',')
-                        .append(sel(s.toko().label())).append(',')
+                        .append(sel(s.namaTampil())).append(',')
                         .append(sel(s.alamat() == null ? "" : s.alamat())).append(',')
                         .append(sel(i.nama())).append(',')
                         .append(sel(i.kategori().label())).append(',')
@@ -35,13 +35,14 @@ public final class EksporCsv {
                         .append(i.hargaSatuan()).append(',')
                         .append(i.subtotal()).append(',')
                         .append(i.potongan()).append(',')
-                        .append(i.bersih()).append("\r\n");
+                        .append(i.bersih()).append(',')
+                        .append(i.kategori().pengeluaran() ? "Ya" : "Tidak").append("\r\n");
             }
             if (s.potonganLain() != 0) {
-                sb.append(sel(tgl)).append(',').append(sel(s.toko().label())).append(',')
+                sb.append(sel(tgl)).append(',').append(sel(s.namaTampil())).append(',')
                         .append(sel(s.alamat() == null ? "" : s.alamat())).append(',')
                         .append(sel("Potongan struk")).append(",,,,,")
-                        .append(s.potonganLain()).append(',').append(-s.potonganLain()).append("\r\n");
+                        .append(s.potonganLain()).append(',').append(-s.potonganLain()).append(",Ya\r\n");
             }
         }
         return sb.toString();

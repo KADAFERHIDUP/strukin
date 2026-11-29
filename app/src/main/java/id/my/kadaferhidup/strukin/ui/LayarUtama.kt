@@ -79,7 +79,8 @@ fun LayarPembuka(vm: AppViewModel) {
         }
         Text("Foto struknya,\nbelanjaan tercatat", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Pindai struk Alfamart atau Indomaret. Barang, harga, dan total masuk sendiri ke catatan belanjamu.",
+            "Pindai struk apa saja: Alfamart, Indomaret, laundry, SPBU, rumah makan, sampai struk ATM. " +
+                "Barang, harga, dan total masuk sendiri ke catatan pengeluaranmu.",
             color = Warna.AbuMuda, fontSize = 14.sp,
         )
         OutlinedTextField(
@@ -138,17 +139,21 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
                 if (anggaranTotal != null) {
                     Batang(anggaranTotal.status(semua, bulan).persen(), Color.White, Warna.MaroonGelap)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (t in listOf(Toko.INDOMARET, Toko.ALFAMART)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (t in Toko.values()) {
                         Surface(shape = RoundedCornerShape(16.dp), color = Warna.MaroonGelap, modifier = Modifier.weight(1f)) {
-                            Column(Modifier.padding(12.dp)) {
+                            Column(Modifier.padding(10.dp)) {
                                 val n = semua.count { it.diBulan(bulan) && it.struk().toko() == t }
-                                Text("${t.label()} · $n struk", color = Warna.MerahMuda, fontSize = 11.sp)
+                                Text("${t.label()} · $n", color = Warna.MerahMuda, fontSize = 11.sp, maxLines = 1)
                                 Text(Rupiah.format(r.perToko()[t] ?: 0L), color = Color.White,
-                                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
+                }
+                if (r.uangPindah() > 0) {
+                    Text("Tarik tunai & transfer ${Rupiah.format(r.uangPindah())} tidak dihitung sebagai belanja.",
+                        color = Warna.MerahMuda, fontSize = 11.sp)
                 }
             }
         }
@@ -231,13 +236,15 @@ fun BarisStruk(c: CatatanStruk, garisAtas: Boolean, onClick: () -> Unit) {
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LambangToko(s.toko())
+            LambangToko(s.toko(), nama = s.namaTampil())
             JarakLebar(12)
             Column(Modifier.weight(1f)) {
-                Text(s.namaTampil(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(s.namaTampil(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 val w = s.waktu()
+                val ket = if (s.pengeluaran() == 0L && s.uangPindah() > 0) "tidak dihitung belanja"
+                else "${s.items().size} baris"
                 Text(
-                    (if (w != null) "${Format.tanggal(w)} · ${Format.jam(w)} · " else "") + "${s.items().size} barang",
+                    (if (w != null) "${Format.tanggal(w)} · ${Format.jam(w)} · " else "") + ket,
                     fontSize = 11.sp, color = Warna.Abu,
                 )
             }
@@ -278,13 +285,14 @@ fun LayarRiwayat(vm: AppViewModel, semua: List<CatatanStruk>) {
         Jarak(12)
         OutlinedTextField(
             value = cari, onValueChange = { cari = it.take(40) }, singleLine = true,
-            placeholder = { Text("Cari toko atau barang, mis. susu") },
+            placeholder = { Text("Cari tempat atau barang, mis. susu") },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             FilterChip(selected = saring == null, onClick = { saring = null }, label = { Text("Semua") })
             FilterChip(selected = saring == Toko.INDOMARET, onClick = { saring = Toko.INDOMARET }, label = { Text("Indomaret") })
             FilterChip(selected = saring == Toko.ALFAMART, onClick = { saring = Toko.ALFAMART }, label = { Text("Alfamart") })
+            FilterChip(selected = saring == Toko.TIDAK_DIKENAL, onClick = { saring = Toko.TIDAK_DIKENAL }, label = { Text("Lainnya") })
         }
         if (hasil.isEmpty()) {
             Text(
@@ -359,6 +367,11 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                     s.tunai()?.let { BarisMono("Tunai", Format.angka(it), Warna.Abu) }
                     s.kembali()?.let { BarisMono("Kembali", Format.angka(it), Warna.Abu) }
                     s.poinMember()?.let { BarisMono("Poin member", Format.angka(it), Warna.Abu) }
+                    if (s.uangPindah() > 0) {
+                        Jarak(6)
+                        Lencana("${Rupiah.format(s.uangPindah())} tarik tunai/transfer, tidak dihitung belanja",
+                            Warna.Latar, Warna.Abu)
+                    }
                     if (!s.cocok() && s.total() != null) {
                         Jarak(6)
                         Lencana("Jumlah barang beda ${Rupiah.format(Math.abs(s.selisih().asLong))} dari total struk")
@@ -481,14 +494,27 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
         }
         Kelompok {
             Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Belanja per toko", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                val ind = r.perToko()[Toko.INDOMARET] ?: 0L
-                val alf = r.perToko()[Toko.ALFAMART] ?: 0L
-                val jml = (ind + alf).coerceAtLeast(1)
-                Batang((ind * 100 / jml).toInt(), Warna.Hitam, Warna.Maroon, 12)
-                Row {
-                    Text("Indomaret · ${Rupiah.format(ind)}", fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("Alfamart · ${Rupiah.format(alf)}", fontSize = 12.sp, color = Warna.Maroon)
+                Text("Belanja per tempat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val warnaToko = mapOf(Toko.INDOMARET to Warna.Hitam, Toko.ALFAMART to Warna.Maroon,
+                    Toko.TIDAK_DIKENAL to Warna.MaroonMuda)
+                val jml = r.perToko().values.sum().coerceAtLeast(1)
+                Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp))) {
+                    Toko.values().forEach { t ->
+                        val v = r.perToko()[t] ?: 0L
+                        if (v > 0) Box(Modifier.weight(v.toFloat() / jml).fillMaxSize().background(warnaToko.getValue(t)))
+                    }
+                }
+                Toko.values().forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(warnaToko.getValue(t)))
+                        JarakLebar(8)
+                        Text(t.label(), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(Rupiah.format(r.perToko()[t] ?: 0L), fontSize = 12.sp, color = Warna.Abu)
+                    }
+                }
+                if (r.uangPindah() > 0) {
+                    Text("Tarik tunai, transfer & setoran ${Rupiah.format(r.uangPindah())} tidak dihitung, " +
+                        "supaya uang yang nanti dibelanjakan tidak tercatat dua kali.", fontSize = 11.sp, color = Warna.Abu)
                 }
             }
         }

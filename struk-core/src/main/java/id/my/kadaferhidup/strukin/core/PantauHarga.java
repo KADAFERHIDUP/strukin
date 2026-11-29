@@ -68,7 +68,7 @@ public final class PantauHarga {
         for (CatatanStruk c : urut) {
             for (ItemStruk i : c.struk().items()) {
                 String k = kunci(i.nama());
-                if (k.isEmpty()) {
+                if (k.isEmpty() || !i.kategori().dipantau()) {
                     continue;
                 }
                 per.computeIfAbsent(k, x -> new ArrayList<>())

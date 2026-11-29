@@ -63,6 +63,9 @@ sealed interface Layar {
     data object AturPin : Layar
 }
 
+/** Aplikasi dikunci jika ditinggalkan lebih lama dari ini. */
+const val JEDA_KUNCI_MS = 30_000L
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val gudang = Gudang(app)
     /** Semua tulis ke disk lewat satu antrean supaya urutannya tidak pernah tertukar. */
@@ -81,6 +84,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var drafId by mutableStateOf<Long?>(null)
         private set
+    /** Bertambah setiap kali draf baru dibuka, supaya isian di layar periksa ikut direset. */
+    var drafSesi by mutableStateOf(0)
+        private set
     private var drafFoto: File? = null
 
     var sibuk by mutableStateOf<String?>(null)
@@ -94,7 +100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Diset saat aplikasi dibuka dari tombol "Pindai struk" di widget. */
     var mintaPindai by mutableStateOf(false)
 
-    private var keluarSengaja = false
+    private var keluarSengajaSejak = 0L
     private var waktuKeluar = 0L
 
     init {
@@ -103,6 +109,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _struk.value = s
             _setel.value = p
             terkunci = p.pinAktif
+            if (gudang.adaBerkasRusak) {
+                pesan = "Catatan struk lama tidak bisa dibaca dan sudah diamankan. Pulihkan dari file cadangan jika ada."
+            }
             tumpukan.add(if (p.sudahMulai) Layar.Beranda else Layar.Pembuka)
             siap = true
         }
@@ -128,21 +137,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- Kunci aplikasi ----------------
 
-    /** Dipanggil sebelum membuka kamera, galeri, peta, atau pemilih file supaya tidak langsung dikunci. */
+    /**
+     * Dipanggil sebelum membuka kamera, galeri, peta, atau pemilih file supaya tidak langsung dikunci.
+     * Berlaku 2 menit saja, supaya kalau aplikasi lain tidak jadi terbuka, kunci tetap bekerja.
+     */
     fun keluarSebentar() {
-        keluarSengaja = true
+        keluarSengajaSejak = System.currentTimeMillis()
     }
 
-    fun saatBerhenti() {
-        if (!keluarSengaja) waktuKeluar = System.currentTimeMillis()
+    /** @param berubahKonfigurasi true saat layar diputar: itu bukan meninggalkan aplikasi. */
+    fun saatBerhenti(berubahKonfigurasi: Boolean) {
+        if (berubahKonfigurasi) return
+        val sengaja = keluarSengajaSejak > 0 && System.currentTimeMillis() - keluarSengajaSejak < 120_000
+        waktuKeluar = if (sengaja) 0L else System.currentTimeMillis()
     }
 
     fun saatMulai() {
-        if (keluarSengaja) {
-            keluarSengaja = false
-            return
+        keluarSengajaSejak = 0
+        // Jeda 30 detik: membalas chat sebentar lalu kembali tidak perlu memasukkan PIN lagi.
+        if (_setel.value.pinAktif && waktuKeluar > 0 && System.currentTimeMillis() - waktuKeluar > JEDA_KUNCI_MS) {
+            terkunci = true
         }
-        if (_setel.value.pinAktif && waktuKeluar > 0) terkunci = true
         waktuKeluar = 0
     }
 
@@ -209,6 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 drafFoto = salinan
                 draf = hasil
                 drafId = null
+                drafSesi++
                 buka(Layar.Periksa)
             } catch (e: Exception) {
                 pesan = "Foto tidak bisa dibaca. Coba foto ulang dengan cahaya lebih terang."
@@ -219,10 +235,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun manual() {
-        draf = Struk(Toko.TIDAK_DIKENAL, null, null, LocalDateTime.now().withSecond(0).withNano(0),
+        draf = Struk(Toko.TIDAK_DIKENAL, null, null, null, LocalDateTime.now().withSecond(0).withNano(0),
             emptyList(), 0, null, null, null, null, null, null, emptyList())
         drafId = null
         drafFoto = null
+        drafSesi++
         buka(Layar.Periksa)
     }
 
@@ -231,6 +248,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draf = c.struk()
         drafId = id
         drafFoto = null
+        drafSesi++
         buka(Layar.Periksa)
     }
 
@@ -253,8 +271,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draf = d.denganIsi(d.toko(), d.waktu(), items, d.potonganLain(), d.total())
     }
 
+    fun ubahNamaToko(nama: String) {
+        val d = draf ?: return
+        draf = d.denganNamaToko(nama)
+    }
+
     fun simpanDraf(paksa: Boolean = false) {
         val d = draf ?: return
+        if (d.items().isEmpty() && (d.total() ?: 0L) <= 0L) {
+            pesan = "Isi total struk atau tambahkan barang dulu."
+            return
+        }
+        if (d.waktu() == null) {
+            pesan = "Isi tanggal struk dulu, supaya masuk ke bulan yang benar."
+            return
+        }
         val semua = _struk.value
         val idLama = drafId
         if (idLama == null && !paksa) {
@@ -275,6 +306,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (foto != null) simpanFotoKecil(foto, gudang.foto(id))
             }
             _struk.value = baru
+            centangYangDibeli(d)
             StrukinWidget.perbarui(getApplication<Application>())
             pesan = cekAnggaran(baru, d)
             draf = null
@@ -285,6 +317,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             buka(Layar.Detail(id))
         }
+    }
+
+    /** Barang di daftar belanja yang ada di struk baru otomatis dicentang. */
+    private fun centangYangDibeli(s: Struk) {
+        val p = _setel.value
+        if (p.daftarBelanja.isEmpty()) return
+        val dibeli = s.items().map { PantauHarga.kunci(it.nama()) }
+        var berubah = false
+        val baru = p.daftarBelanja.map { b ->
+            val k = PantauHarga.kunci(b.nama)
+            if (!b.centang && k.isNotEmpty() && dibeli.any { it == k || (k.length >= 3 && it.contains(k)) || (it.length >= 4 && k.contains(it)) }) {
+                berubah = true
+                b.copy(centang = true)
+            } else {
+                b
+            }
+        }
+        if (berubah) simpanSetel(p.copy(daftarBelanja = baru))
     }
 
     fun hapus(id: Long) {

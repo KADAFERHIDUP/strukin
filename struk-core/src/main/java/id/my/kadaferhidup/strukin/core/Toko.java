@@ -10,7 +10,7 @@ public enum Toko {
     // "NDOMARET" dan "LFAMART" ikut dicari karena OCR sering salah membaca huruf pertama (I → l, A → 4).
     INDOMARET("Indomaret", Arrays.asList("INDOMARET", "INDOMARCO", "NDOMARET", "NDOMARCO")),
     ALFAMART("Alfamart", Arrays.asList("ALFAMART", "ALFAMIDI", "ALFARIA", "LFAMART", "LFAMIDI")),
-    TIDAK_DIKENAL("Toko lain", Collections.emptyList());
+    TIDAK_DIKENAL("Lainnya", Collections.emptyList());
 
     private final String label;
     private final List<String> kataKunci;

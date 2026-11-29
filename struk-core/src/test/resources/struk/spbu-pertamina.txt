@@ -1,0 +1,13 @@
+PERTAMINA
+SPBU 14.243.123
+JL. MEDAN - B. ACEH KM 270
+LHOKSEUMAWE
+Shift: 2 No. Trans: 456789
+Waktu: 28/11/2026 07:45:10
+Pulau/Pompa: 3
+Nama Produk: Pertalite
+Harga/Liter: Rp. 10.000
+Volume: 3,50 L
+Total Harga: Rp. 35.000
+CASH : Rp. 50.000
+TERIMA KASIH DAN SELAMAT JALAN

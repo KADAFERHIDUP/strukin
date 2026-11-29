@@ -19,9 +19,10 @@ public final class TokoKamu {
     private TokoKamu() {
     }
 
-    public record Kunjungan(Toko toko, String alamat, int jumlah, long totalBelanja, LocalDateTime terakhir) {
+    public record Kunjungan(Toko toko, String nama, String alamat, int jumlah, long totalBelanja,
+                            LocalDateTime terakhir) {
         public String tautanPeta() {
-            return cari(toko.label() + (alamat == null ? "" : " " + alamat));
+            return cari(nama + (alamat == null ? "" : " " + alamat));
         }
     }
 
@@ -30,24 +31,27 @@ public final class TokoKamu {
         Map<String, Kunjungan> m = new LinkedHashMap<>();
         for (CatatanStruk c : semua) {
             Struk s = c.struk();
-            if (s.toko() == Toko.TIDAK_DIKENAL || s.alamat() == null) {
-                continue;
+            boolean adaNama = s.toko() != Toko.TIDAK_DIKENAL || s.namaToko() != null;
+            if (!adaNama || (s.alamat() == null && s.toko() != Toko.TIDAK_DIKENAL) || s.uangPindah() > 0) {
+                continue; // struk bank (tarik tunai/transfer) bukan kunjungan belanja
             }
-            String k = s.toko() + "|" + s.alamat().toUpperCase(Locale.ROOT).replaceAll("\\s+", " ");
+            String nama = s.toko() == Toko.TIDAK_DIKENAL ? s.namaTampil() : s.toko().label();
+            String k = nama.toUpperCase(Locale.ROOT) + "|"
+                    + (s.alamat() == null ? "" : s.alamat().toUpperCase(Locale.ROOT).replaceAll("\\s+", " "));
             Kunjungan lama = m.get(k);
             LocalDateTime w = c.waktu();
             if (lama == null) {
-                m.put(k, new Kunjungan(s.toko(), s.alamat(), 1, s.totalDipakai(), w));
+                m.put(k, new Kunjungan(s.toko(), nama, s.alamat(), 1, s.pengeluaran(), w));
             } else {
                 LocalDateTime terakhir = lama.terakhir() == null || (w != null && w.isAfter(lama.terakhir()))
                         ? w : lama.terakhir();
-                m.put(k, new Kunjungan(s.toko(), lama.alamat(), lama.jumlah() + 1,
-                        lama.totalBelanja() + s.totalDipakai(), terakhir));
+                m.put(k, new Kunjungan(s.toko(), lama.nama(), lama.alamat(), lama.jumlah() + 1,
+                        lama.totalBelanja() + s.pengeluaran(), terakhir));
             }
         }
         List<Kunjungan> hasil = new ArrayList<>(m.values());
         hasil.sort(Comparator.comparingInt(Kunjungan::jumlah).reversed()
-                .thenComparing(Kunjungan::alamat));
+                .thenComparing(Kunjungan::nama));
         return hasil;
     }
 

@@ -1,10 +1,30 @@
 # Strukin
 
-Aplikasi Android untuk mencatat belanja dari **struk Alfamart dan Indomaret**. Foto struknya,
-lalu barang, harga, potongan, dan total masuk sendiri ke catatan belanja.
+Aplikasi Android untuk mencatat pengeluaran dari **struk apa saja**: Alfamart, Indomaret, warung, rumah makan,
+laundry, SPBU, apotek, tagihan listrik/air, toko baju, sampai struk ATM. Foto struknya, lalu barang, harga,
+potongan, pajak, dan total masuk sendiri ke catatan.
 
-> Status: **versi 0.1 (uji coba).** Modul inti sudah teruji dengan struk Alfamart asli. Aplikasi Android
-> dibangun otomatis oleh GitHub Actions; APK-nya bisa diunduh dari tab Actions.
+> Status: **versi 0.2.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
+> GitHub Actions membangun APK lalu menjalankannya di emulator Android 14: OCR sungguhan pada foto struk asli,
+> penyimpanan data, dan alur layar utama. APK-nya bisa diunduh dari tab Actions.
+
+## Struk yang dikenali
+
+| Jenis | Contoh | Yang dicatat |
+|---|---|---|
+| Minimarket | Alfamart, Indomaret | Barang per baris, HEMAT/DISKON, baris batal, QRIS |
+| Rumah makan & kafe | Kedai, warung makan | Menu, plus pajak/PB1 dan service yang dicocokkan dengan total |
+| Laundry | Kiloan, satuan | `Cuci Setrika 3 KG`, kategori Jasa |
+| SPBU | Pertamina, Shell | Liter dan jenis BBM, kategori BBM |
+| Apotek | Obat, vitamin | Kategori Kesehatan |
+| Tagihan | Token PLN, PDAM, BPJS | Nominal tagihan dan biaya admin |
+| Toko lain | Baju, bangunan, warung | Barang jika ada, atau cukup total dan nama tempat |
+| ATM & bank | Tarik tunai, transfer, setor | Nominal dan biaya admin |
+
+**Uang pindah tidak dihitung belanja.** Tarik tunai, transfer, dan setoran tetap tersimpan di riwayat, tapi
+tidak masuk total pengeluaran, anggaran, atau statistik kategori: uang tunai yang ditarik baru menjadi
+pengeluaran saat dibelanjakan (struk belanjanya dicatat sendiri). Biaya admin bank tetap dihitung pengeluaran.
+Saldo di struk ATM tidak pernah dibaca.
 
 ## Fitur
 
@@ -80,8 +100,10 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 
 ## Cara kerja pembaca struk
 
-1. Kenali toko dari baris kepala (tahan salah OCR seperti `lNDOMARET`).
-2. Cari tanggal dan jam dalam format `24.11.26-19:24`, `22-11-2026 08:10:43`, atau `20/11/2026 21:02`.
+1. Kenali toko dari baris kepala (tahan salah OCR seperti `lNDOMARET`) dan jenis struknya (ATM, SPBU,
+   laundry, apotek, rumah makan, tagihan, atau umum). Untuk toko lain, nama tempat diambil dari baris atas.
+2. Cari tanggal dan jam dalam format `24.11.26-19:24`, `22-11-2026 08:10:43`, `20/11/2026 21:02`,
+   `2026-11-21`, atau `21 Nov 2026`.
 3. Baca baris barang `NAMA QTY HARGA SUBTOTAL`, termasuk yang nama dan angkanya terpisah dua baris.
 4. Tempelkan baris `HEMAT` / `DISKON` / `Disc.` ke barang di atasnya.
 5. Baca ringkasan: `TOTAL`, `Total Belanja`, `TUNAI`, `KEMBALI`, `QRIS`, `TOTAL ITEM`.
@@ -93,10 +115,19 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 ## Menjalankan tes
 
 ```bash
-./gradlew :struk-core:test
+./gradlew :struk-core:test                 # 53 tes logika, tanpa Android
+./gradlew :app:connectedDebugAndroidTest   # di HP atau emulator yang tersambung
 ```
 
-Ada 40 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026): diskon per barang, baris batal, struk tanpa Total Belanja, dan QRIS.
+`struk-core` punya 53 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
+(ATM BSI, transfer BRI, laundry, SPBU, rumah makan dengan PB1, apotek, token PLN, toko baju, warung).
+
+Tes di HP/emulator (`app/src/androidTest`):
+
+- `OcrStrukAsliTest`: ML Kit membaca 4 foto struk Alfamart asli, lalu total, jumlah barang, dan tanggalnya dicek.
+- `DataTest`: simpan dan muat ulang struk serta pengaturan; file data yang rusak disalin, tidak ditimpa.
+- `AlurAplikasiTest`: pembuka, isi manual, simpan, deteksi struk dobel, struk kosong ditolak, semua tab dan
+  menu Lainnya, serta pembuatan PIN (PIN lemah ditolak).
 
 Struk tes ada di `struk-core/src/test/resources/struk/`. File `alfamart-asli-*` diketik ulang dari struk asli
 (nama kasir disamarkan); sisanya struk buatan yang meniru tata letak Indomaret dan Alfamart.

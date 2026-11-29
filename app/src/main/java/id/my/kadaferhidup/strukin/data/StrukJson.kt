@@ -33,6 +33,7 @@ object StrukJson {
             .put("potonganLain", s.potonganLain())
             .put("items", items)
         taruh(o, "cabang", s.cabang())
+        taruh(o, "namaToko", s.namaToko())
         taruh(o, "alamat", s.alamat())
         taruh(o, "waktu", s.waktu()?.toString())
         taruh(o, "total", s.total())
@@ -64,6 +65,7 @@ object StrukJson {
         val struk = Struk(
             toko(o.optString("toko")),
             teks(o, "cabang"),
+            teks(o, "namaToko"),
             teks(o, "alamat"),
             teks(o, "waktu")?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
             items,

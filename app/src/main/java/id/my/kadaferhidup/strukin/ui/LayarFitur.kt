@@ -501,16 +501,17 @@ fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
                 Text("dari alamat di struk", fontSize = 11.sp, color = Warna.Abu)
             }
             if (daftar.isEmpty()) {
-                Text("Belum ada. Toko muncul di sini setelah struk dengan alamat tersimpan.", fontSize = 13.sp, color = Warna.Abu)
+                Text("Belum ada. Tempat belanja muncul di sini setelah struknya tersimpan.", fontSize = 13.sp, color = Warna.Abu)
             } else {
                 Kelompok {
                     daftar.forEachIndexed { i, k ->
                         if (i > 0) Garis()
                         Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LambangToko(k.toko())
+                            LambangToko(k.toko(), nama = k.nama())
                             JarakLebar(12)
                             Column(Modifier.weight(1f)) {
-                                Text(k.alamat(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(k.nama(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                k.alamat()?.let { Text(it, fontSize = 11.sp, color = Warna.Abu, maxLines = 1) }
                                 Text(
                                     "${k.jumlah()} kali · ${Rupiah.format(k.totalBelanja())}" +
                                         (k.terakhir()?.let { " · terakhir ${Format.tanggal(it)}" } ?: ""),
@@ -519,7 +520,7 @@ fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
                             }
                             TextButton(onClick = {
                                 vm.keluarSebentar()
-                                bukaPeta(ctx, k.tautanPeta(), "${k.toko().label()} ${k.alamat()}")
+                                bukaPeta(ctx, k.tautanPeta(), listOfNotNull(k.nama(), k.alamat()).joinToString(" "))
                             }) { Text("Peta", color = Warna.Maroon) }
                         }
                     }

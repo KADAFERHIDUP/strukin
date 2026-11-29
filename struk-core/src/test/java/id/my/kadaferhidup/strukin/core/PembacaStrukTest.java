@@ -116,9 +116,10 @@ class PembacaStrukTest {
     void tokoLainTetapDibacaTetapiDitandai() {
         Struk s = pembaca.baca("WARUNG BERKAH\n01/11/2026 10:00\nGULA PASIR 1KG 1 18,000 18,000\nTOTAL 18,000");
         assertEquals(Toko.TIDAK_DIKENAL, s.toko());
+        assertEquals("Warung Berkah", s.namaTampil());
         assertEquals(1, s.items().size());
         assertTrue(s.cocok());
-        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("Toko tidak dikenali")));
+        assertTrue(s.peringatan().isEmpty(), s.peringatan().toString());
     }
 
     @Test
