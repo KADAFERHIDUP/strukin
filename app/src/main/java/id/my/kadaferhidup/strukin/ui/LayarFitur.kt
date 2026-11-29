@@ -2,10 +2,13 @@
 
 package id.my.kadaferhidup.strukin.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import id.my.kadaferhidup.strukin.Notifikasi
 import id.my.kadaferhidup.strukin.core.Anggaran
 import id.my.kadaferhidup.strukin.core.BeliLagi
 import id.my.kadaferhidup.strukin.core.CatatanStruk
@@ -56,6 +61,7 @@ import id.my.kadaferhidup.strukin.core.Rupiah
 import id.my.kadaferhidup.strukin.core.Toko
 import id.my.kadaferhidup.strukin.core.TokoKamu
 import id.my.kadaferhidup.strukin.data.Pengaturan
+import id.my.kadaferhidup.strukin.data.Tema
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -79,6 +85,11 @@ fun LayarLainnya(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
                 Text("${semua.size} struk tersimpan di HP ini", fontSize = 12.sp, color = Warna.Abu)
             }
         }
+        JudulKecil("Uang")
+        Kelompok {
+            BarisMenu("Pemasukan & sisa uang", null) { vm.buka(Layar.HalPemasukan) }
+            BarisMenu("Laporan bulanan (PDF)", "di Statistik", true) { vm.keTab(Layar.Statistik) }
+        }
         JudulKecil("Fitur")
         Kelompok {
             BarisMenu("Pantau harga", "${PantauHarga.susun(semua).size} barang") { vm.buka(Layar.HalPantau) }
@@ -87,6 +98,14 @@ fun LayarLainnya(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
             }
             BarisMenu("Daftar belanja", if (saran > 0) "$saran waktunya beli" else null, true) { vm.buka(Layar.HalDaftar) }
             BarisMenu("Toko kamu & peta", null, true) { vm.buka(Layar.HalToko) }
+        }
+        JudulKecil("Tampilan")
+        Kelompok {
+            Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tema.values().forEach { t ->
+                    FilterChip(selected = setel.tema == t, onClick = { vm.setTema(t) }, label = { Text(t.label) })
+                }
+            }
         }
         JudulKecil("Data & keamanan")
         Kelompok {
@@ -153,7 +172,7 @@ fun LayarPantauHarga(vm: AppViewModel, semua: List<CatatanStruk>) {
                                         Text("${toko.label()} · ${Format.tanggal(titik.waktu())}", fontSize = 11.sp,
                                             color = if (ini) Warna.MerahMuda else Warna.Abu)
                                         Text(Rupiah.format(titik.harga()), fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                                            color = if (ini) Color.White else Warna.Hitam)
+                                            color = if (ini) Color.White else Warna.Teks)
                                         if (ini) Text("Termurah", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
@@ -183,13 +202,25 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
     val status = remember(semua, setel.anggaran) { Anggaran.semuaStatus(setel.anggaran, semua, bulan) }
     var tambah by remember { mutableStateOf(false) }
     val sisaHari = bulan.lengthOfMonth() - LocalDate.now().dayOfMonth
+    val ctx = LocalContext.current
+    // Dibaca ulang setiap kali layar tampil, karena izin bisa dicabut dari Pengaturan HP.
+    var bolehNotif by remember { mutableStateOf(Notifikasi.diizinkan(ctx)) }
+    LifecycleResumeEffect(Unit) {
+        bolehNotif = Notifikasi.diizinkan(ctx)
+        onPauseOrDispose { }
+    }
+    val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        bolehNotif = Notifikasi.diizinkan(ctx)
+        if (ok) vm.setNotifAnggaran(true)
+        else vm.pesan = "Izin notifikasi ditolak. Bisa dinyalakan lagi di Pengaturan HP, bagian Aplikasi > Strukin."
+    }
 
     Column(Modifier.fillMaxSize()) {
         Kepala("Anggaran", { vm.kembali() }) { Text(Format.bulan(bulan), fontSize = 12.sp, color = Warna.Abu) }
         IsiGulir {
             val total = status.firstOrNull { it.anggaran().kategori() == null }
             if (total != null) {
-                Surface(shape = RoundedCornerShape(24.dp), color = Warna.Hitam) {
+                Surface(shape = RoundedCornerShape(24.dp), color = Warna.KartuGelap) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row {
                             Text("Semua belanja", color = Warna.AbuMuda, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -218,15 +249,15 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
                                     if (st.level() == Anggaran.Level.LEWAT) "Lewat ${Rupiah.format(-st.sisa())}"
                                     else "Sisa ${Rupiah.format(st.sisa())}",
                                     fontSize = 13.sp,
-                                    color = if (st.level() == Anggaran.Level.LEWAT) Warna.Maroon else Warna.Abu,
+                                    color = if (st.level() == Anggaran.Level.LEWAT) Warna.MaroonTeks else Warna.Abu,
                                     fontWeight = if (st.level() == Anggaran.Level.LEWAT) FontWeight.SemiBold else FontWeight.Normal,
                                 )
                             }
-                            Batang(st.persen(), if (st.level() == Anggaran.Level.AMAN) Warna.Hitam else Warna.Maroon)
+                            Batang(st.persen(), if (st.level() == Anggaran.Level.AMAN) Warna.Teks else Warna.Maroon)
                             Row {
                                 Text("${Rupiah.format(st.terpakai())} dari ${Rupiah.format(st.anggaran().batas())} · ${st.persen()}%",
                                     fontSize = 11.sp, color = Warna.Abu, modifier = Modifier.weight(1f))
-                                Text("Hapus", fontSize = 11.sp, color = Warna.Maroon,
+                                Text("Hapus", fontSize = 11.sp, color = Warna.MaroonTeks,
                                     modifier = Modifier.clickable { vm.hapusAnggaran(st.anggaran()) })
                             }
                         }
@@ -237,14 +268,26 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
                 Text("Belum ada anggaran. Tambahkan batas belanja sebulan, untuk semua belanja atau per kategori.",
                     fontSize = 13.sp, color = Warna.Abu)
             }
-            Surface(shape = RoundedCornerShape(16.dp), color = Warna.MerahMuda) {
-                Text(
-                    "Strukin memberi tahu saat anggaran terpakai ${Anggaran.AMBANG_PERINGATAN}% dan saat lewat batas, " +
-                        "tepat setelah struk disimpan. Semua dihitung di HP.",
-                    fontSize = 12.sp, color = Warna.MaroonGelap, modifier = Modifier.padding(12.dp),
-                )
-            }
             TombolGaris("Tambah anggaran", { tambah = true }, Modifier.fillMaxWidth())
+            Kelompok {
+                BarisSakelar(
+                    "Kabari lewat notifikasi",
+                    "Saat anggaran terpakai ${Anggaran.AMBANG_PERINGATAN}% dan saat lewat batas. Sekali per ambang, " +
+                        "dihitung di HP. Di layar kunci nominalnya disembunyikan.",
+                    setel.notifAnggaran && bolehNotif,
+                ) { aktif ->
+                    when {
+                        !aktif -> vm.setNotifAnggaran(false)
+                        Notifikasi.diizinkan(ctx) -> vm.setNotifAnggaran(true)
+                        Notifikasi.perluIzin() -> mintaIzin.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else -> vm.pesan = "Notifikasi Strukin dimatikan di Pengaturan HP. Nyalakan dulu di sana."
+                    }
+                }
+            }
+            if (setel.notifAnggaran && !bolehNotif) {
+                Text("Izin notifikasi dicabut di Pengaturan HP, jadi kabar anggaran tidak bisa dikirim.",
+                    fontSize = 11.sp, color = Warna.MaroonTeks)
+            }
         }
     }
     if (tambah) DialogAnggaran(onBatal = { tambah = false }) { k, b ->
@@ -278,7 +321,7 @@ private fun DialogAnggaran(onBatal: () -> Unit, onSimpan: (Kategori?, Long) -> S
                     batas, { batas = it.take(14) }, label = { Text("Batas sebulan (Rp)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                galat?.let { Text(it, color = Warna.Maroon, fontSize = 12.sp) }
+                galat?.let { Text(it, color = Warna.MaroonTeks, fontSize = 12.sp) }
             }
         },
         confirmButton = {
@@ -343,7 +386,7 @@ fun LayarDaftarBelanja(vm: AppViewModel, semua: List<CatatanStruk>, setel: Penga
                             colors = CheckboxDefaults.colors(checkedColor = Warna.Maroon),
                         )
                         Text(b.nama, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                            color = if (b.centang) Warna.Abu else Warna.Hitam)
+                            color = if (b.centang) Warna.Abu else Warna.Teks)
                         val h = harga[PantauHarga.kunci(b.nama)]
                         Text(if (h != null) Rupiah.format(h) else "belum ada harga", fontSize = 12.sp, color = Warna.Abu)
                         TextButton(onClick = { vm.hapusDaftar(i) }) { Text("×", color = Warna.Abu) }
@@ -359,7 +402,7 @@ fun LayarDaftarBelanja(vm: AppViewModel, semua: List<CatatanStruk>, setel: Penga
                 TombolUtama("Tambah", { vm.tambahDaftar(baru); baru = "" })
             }
             if (setel.daftarBelanja.any { it.centang }) {
-                TextButton(onClick = { vm.bersihkanTercentang() }) { Text("Hapus yang sudah dicentang", color = Warna.Maroon) }
+                TextButton(onClick = { vm.bersihkanTercentang() }) { Text("Hapus yang sudah dicentang", color = Warna.MaroonTeks) }
             }
             Text("Harga perkiraan diambil dari struk terakhirmu.", fontSize = 11.sp, color = Warna.Abu)
         }
@@ -402,7 +445,7 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 orang.forEach { o ->
-                    Surface(shape = RoundedCornerShape(16.dp), color = Warna.Hitam,
+                    Surface(shape = RoundedCornerShape(16.dp), color = Warna.KartuGelap,
                         modifier = Modifier.clickable { if (orang.size > 1) orang.remove(o) }) {
                         Text(if (orang.size > 1) "$o  ×" else o, color = Color.White, fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
@@ -436,7 +479,7 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                 }
             }
             if (hasil != null) {
-                Surface(shape = RoundedCornerShape(20.dp), color = Warna.Hitam) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Warna.KartuGelap) {
                     Column(Modifier.padding(16.dp)) {
                         hasil.forEach { (o, v) ->
                             Row(Modifier.padding(vertical = 5.dp)) {
@@ -480,7 +523,7 @@ fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
                 for (t in listOf(Toko.INDOMARET, Toko.ALFAMART)) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (t == Toko.INDOMARET) Warna.Hitam else Warna.Maroon,
+                        color = if (t == Toko.INDOMARET) Warna.LambangHitam else Warna.Maroon,
                         modifier = Modifier.weight(1f).height(96.dp).clickable {
                             vm.keluarSebentar()
                             bukaPeta(ctx, TokoKamu.terdekat(t), t.label())
@@ -521,7 +564,7 @@ fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
                             TextButton(onClick = {
                                 vm.keluarSebentar()
                                 bukaPeta(ctx, k.tautanPeta(), listOfNotNull(k.nama(), k.alamat()).joinToString(" "))
-                            }) { Text("Peta", color = Warna.Maroon) }
+                            }) { Text("Peta", color = Warna.MaroonTeks) }
                         }
                     }
                 }

@@ -54,6 +54,33 @@ public record Anggaran(Kategori kategori, long batas) {
         return new Status(this, pakai, persen, level);
     }
 
+    /**
+     * Anggaran yang levelnya naik karena perubahan data (misalnya struk baru disimpan): dari aman ke
+     * hampir habis, atau ke lewat batas. Dipakai untuk notifikasi, supaya pengguna hanya dikabari
+     * sekali per ambang dan tidak setiap kali menyimpan struk.
+     */
+    public static List<Status> ambangBaru(List<Anggaran> daftar, List<CatatanStruk> sebelum,
+                                          List<CatatanStruk> sesudah, YearMonth bulan) {
+        List<Status> naik = new ArrayList<>();
+        for (Anggaran a : daftar) {
+            Status lama = a.status(sebelum, bulan);
+            Status baru = a.status(sesudah, bulan);
+            if (baru.level().ordinal() > lama.level().ordinal()) {
+                naik.add(baru);
+            }
+        }
+        return naik;
+    }
+
+    /** Kalimat pendek untuk notifikasi atau pesan di layar. */
+    public static String kalimat(Status s) {
+        if (s.level() == Level.LEWAT) {
+            return "Anggaran " + s.label() + " lewat " + Rupiah.format(-s.sisa()) + " dari batas "
+                    + Rupiah.format(s.anggaran().batas()) + ".";
+        }
+        return "Anggaran " + s.label() + " terpakai " + s.persen() + "%. Sisa " + Rupiah.format(s.sisa()) + ".";
+    }
+
     public static List<Status> semuaStatus(List<Anggaran> daftar, List<CatatanStruk> semua, YearMonth bulan) {
         List<Status> s = new ArrayList<>();
         for (Anggaran a : daftar) {

@@ -4,7 +4,7 @@ Aplikasi Android untuk mencatat pengeluaran dari **struk apa saja**: Alfamart, I
 laundry, SPBU, apotek, tagihan listrik/air, toko baju, sampai struk ATM. Foto struknya, lalu barang, harga,
 potongan, pajak, dan total masuk sendiri ke catatan.
 
-> Status: **versi 0.2.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
+> Status: **versi 0.3.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
 > GitHub Actions membangun APK lalu menjalankannya di emulator Android 14: OCR sungguhan pada foto struk asli,
 > penyimpanan data, dan alur layar utama. APK-nya bisa diunduh dari tab Actions.
 
@@ -33,6 +33,11 @@ Logika semua fitur ada di `struk-core` dan teruji; layarnya ada di modul `app`.
 | Fitur | Isi |
 |---|---|
 | Pindai struk | OCR offline di HP (Google ML Kit), lalu dibaca `PembacaStruk` |
+| Pindai beberapa sekaligus | Pilih sampai 10 foto dari galeri, diperiksa satu per satu (simpan atau lewati) |
+| Pemasukan & sisa uang | Gaji, uang saku, jualan; sisa = pemasukan − belanja bulan itu (`Pemasukan`, `SisaUang`) |
+| Laporan bulanan PDF | Ringkasan, pemasukan, kategori, tempat, anggaran, dan semua struk (`LaporanBulan`) |
+| Notifikasi anggaran | Kabar saat anggaran terpakai 80% dan saat lewat batas, sekali per ambang (`Anggaran.ambangBaru`) |
+| Mode gelap | Ikuti HP, terang, atau gelap |
 | Periksa hasil | Tanda pada angka yang tidak konsisten dan selisih terhadap total struk |
 | Riwayat & statistik | Belanja per bulan, per toko, per kategori (`RingkasanBulan`) |
 | Pantau harga | Riwayat harga tiap barang dan toko yang terakhir paling murah (`PantauHarga`) |
@@ -44,7 +49,7 @@ Logika semua fitur ada di `struk-core` dan teruji; layarnya ada di modul `app`.
 | Pola belanja | Kalimat kebiasaan, hanya jika data cukup dan polanya jelas (`PolaBelanja`) |
 | Patungan | Bagi satu struk ke beberapa orang, pas sampai rupiah terakhir (`Patungan`) |
 | Ekspor | CSV untuk Excel/Sheets, aman dari formula injection (`EksporCsv`) |
-| Cadangan | File terenkripsi AES-256-GCM dengan sandi pengguna (`Cadangan`) |
+| Cadangan | File terenkripsi AES-256-GCM dengan sandi pengguna, termasuk pemasukan (`Cadangan`) |
 | Toko kamu | Toko yang pernah dikunjungi + tautan ke aplikasi peta (`TokoKamu`) |
 | Widget | Belanja bulan ini, sisa anggaran, tombol pindai |
 
@@ -94,8 +99,12 @@ Atau build sendiri di Android Studio: buka folder repo, tunggu Gradle selesai, l
 
 ### Izin yang dipakai
 
-Tidak ada izin berbahaya sama sekali. Kamera dibuka lewat aplikasi kamera bawaan HP dan foto dipilih
-lewat pemilih foto Android, jadi Strukin tidak perlu izin kamera, penyimpanan, lokasi, maupun internet.
+Satu-satunya izin yang ditanyakan adalah **notifikasi** (Android 13+), dan itu pun hanya saat pengguna
+menyalakan "Kabari lewat notifikasi" di halaman Anggaran. Di layar kunci, notifikasi hanya bertuliskan
+"Kabar anggaran"; nominalnya baru terlihat setelah HP dibuka.
+
+Kamera dibuka lewat aplikasi kamera bawaan HP, foto dipilih lewat pemilih foto Android, dan laporan PDF
+disimpan lewat pemilih file, jadi Strukin tidak perlu izin kamera, penyimpanan, lokasi, maupun internet.
 CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau penyimpanan.
 
 ## Cara kerja pembaca struk
@@ -115,11 +124,11 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 ## Menjalankan tes
 
 ```bash
-./gradlew :struk-core:test                 # 60 tes logika, tanpa Android
+./gradlew :struk-core:test                 # 64 tes logika, tanpa Android
 ./gradlew :app:connectedDebugAndroidTest   # di HP atau emulator yang tersambung
 ```
 
-`struk-core` punya 60 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
+`struk-core` punya 64 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
 (ATM BSI, transfer BRI, laundry, SPBU, rumah makan dengan PB1, apotek, token PLN, toko baju, warung).
 `OcrNyataTest` memakai teks persis keluaran ML Kit dari foto struk asli, lengkap dengan salah bacanya
 (qty hilang, `33OML`, bulan `||`), supaya pembaca tahan terhadap OCR sungguhan.
@@ -127,9 +136,11 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 Tes di HP/emulator (`app/src/androidTest`):
 
 - `OcrStrukAsliTest`: ML Kit membaca 4 foto struk Alfamart asli, lalu total, jumlah barang, dan tanggalnya dicek.
-- `DataTest`: simpan dan muat ulang struk serta pengaturan; file data yang rusak disalin, tidak ditimpa.
+- `DataTest`: simpan dan muat ulang struk, pemasukan, dan pengaturan; file data yang rusak disalin, tidak ditimpa.
+- `LaporanPdfTest`: laporan benar-benar menjadi PDF yang bisa dibuka, dan berpindah halaman saat struknya banyak.
 - `AlurAplikasiTest`: pembuka, isi manual, simpan, deteksi struk dobel, struk kosong ditolak, semua tab dan
-  menu Lainnya, serta pembuatan PIN (PIN lemah ditolak).
+  menu Lainnya, pembuatan PIN (PIN lemah ditolak), pemasukan dan sisa uang, mode gelap, pindai dua foto
+  sekaligus, dan notifikasi saat anggaran lewat batas.
 
 Struk tes ada di `struk-core/src/test/resources/struk/`. File `alfamart-asli-*` diketik ulang dari struk asli
 (nama kasir disamarkan); sisanya struk buatan yang meniru tata letak Indomaret dan Alfamart.

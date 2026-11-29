@@ -51,9 +51,11 @@ import id.my.kadaferhidup.strukin.core.Rupiah
 
 @Composable
 fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
-    TemaStrukin {
+    val setelTema by vm.setel.collectAsStateWithLifecycle()
+    TemaStrukin(pakaiGelap(setelTema.tema)) {
         val semua by vm.struk.collectAsStateWithLifecycle()
         val setel by vm.setel.collectAsStateWithLifecycle()
+        val masuk by vm.pemasukan.collectAsStateWithLifecycle()
         val snack = remember { SnackbarHostState() }
 
         LaunchedEffect(vm.pesan) {
@@ -66,6 +68,13 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             if (vm.mintaPindai && vm.siap && !vm.terkunci) {
                 vm.mintaPindai = false
                 vm.buka(Layar.Pindai)
+            }
+        }
+        LaunchedEffect(vm.mintaAnggaran, vm.siap, vm.terkunci) {
+            if (vm.mintaAnggaran && vm.siap && !vm.terkunci) {
+                vm.mintaAnggaran = false
+                vm.keTab(Layar.Lainnya)
+                vm.buka(Layar.HalAnggaran)
             }
         }
         BackHandler(enabled = !vm.terkunci) {
@@ -102,7 +111,7 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (layar) {
                     Layar.Pembuka -> LayarPembuka(vm)
-                    Layar.Beranda -> LayarBeranda(vm, semua, setel)
+                    Layar.Beranda -> LayarBeranda(vm, semua, setel, masuk)
                     Layar.Riwayat -> LayarRiwayat(vm, semua)
                     Layar.Statistik -> LayarStatistik(vm, semua)
                     Layar.Lainnya -> LayarLainnya(vm, semua, setel)
@@ -116,13 +125,14 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
                     Layar.HalToko -> LayarTokoKamu(vm, semua)
                     Layar.Keamanan -> LayarKeamanan(vm, setel)
                     Layar.AturPin -> LayarAturPin(vm)
+                    Layar.HalPemasukan -> LayarPemasukan(vm, semua, masuk)
                 }
                 vm.sibuk?.let { teks ->
                     Box(
                         Modifier.fillMaxSize().background(Color(0x99141414)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Warna.Kartu) {
                             Row(
                                 Modifier.padding(20.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +159,11 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
                     )
                 },
                 confirmButton = { TextButton(onClick = { vm.simpanDraf(paksa = true) }) { Text("Tetap simpan") } },
-                dismissButton = { TextButton(onClick = { vm.dobel = null }) { Text("Batal") } },
+                dismissButton = {
+                    // Saat memindai banyak struk, struk yang sudah ada langsung dilewati ke struk berikutnya.
+                    if (vm.dalamAntrean) TextButton(onClick = { vm.lewatiAntrean() }) { Text("Lewati") }
+                    else TextButton(onClick = { vm.dobel = null }) { Text("Batal") }
+                },
             )
         }
     }
@@ -157,7 +171,7 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
 
 @Composable
 private fun NavigasiBawah(vm: AppViewModel, layar: Layar) {
-    Surface(color = Color.White, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    Surface(color = Warna.Kartu, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().height(76.dp).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceAround,
@@ -179,7 +193,7 @@ private fun NavigasiBawah(vm: AppViewModel, layar: Layar) {
 private fun ItemNav(label: String, ikon: ImageVector, aktif: Boolean, onClick: () -> Unit) {
     if (aktif) {
         Row(
-            Modifier.clip(RoundedCornerShape(20.dp)).background(Warna.Hitam).padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.clip(RoundedCornerShape(20.dp)).background(Warna.Pil).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -187,7 +201,7 @@ private fun ItemNav(label: String, ikon: ImageVector, aktif: Boolean, onClick: (
             Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     } else {
-        IconButton(onClick = onClick) { Icon(ikon, contentDescription = label, tint = Warna.Hitam) }
+        IconButton(onClick = onClick) { Icon(ikon, contentDescription = label, tint = Warna.Teks) }
     }
 }
 

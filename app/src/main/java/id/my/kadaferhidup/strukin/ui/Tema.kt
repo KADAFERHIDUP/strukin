@@ -2,6 +2,7 @@ package id.my.kadaferhidup.strukin.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,41 +42,117 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.my.kadaferhidup.strukin.core.Toko
+import id.my.kadaferhidup.strukin.data.Tema
+
+/**
+ * Warna yang berubah antara tampilan terang dan gelap. Maroon dan hitam untuk permukaan merek
+ * (kartu belanja maroon, layar pindai hitam) sengaja tetap sama di kedua tampilan.
+ */
+data class Palet(
+    val latar: Color,
+    val kartu: Color,
+    val kartuGelap: Color,
+    val teks: Color,
+    val abu: Color,
+    val garis: Color,
+    val garisTipis: Color,
+    val maroonTeks: Color,
+    val sorot: Color,
+    val sorotTeks: Color,
+    val hijau: Color,
+    val hijauMuda: Color,
+    val lambangHitam: Color,
+    val chip: Color,
+    val pil: Color,
+)
+
+val PaletTerang = Palet(
+    latar = Color(0xFFF6F3F2), kartu = Color.White, kartuGelap = Color(0xFF141414), teks = Color(0xFF141414),
+    abu = Color(0xFF5C5656), garis = Color(0xFFE4DEDD), garisTipis = Color(0xFFF0EBEA),
+    maroonTeks = Color(0xFF7A1016), sorot = Color(0xFFF9DCE0), sorotTeks = Color(0xFF5A0B10),
+    hijau = Color(0xFF1E5B2E), hijauMuda = Color(0xFFEAF3EC), lambangHitam = Color(0xFF141414),
+    chip = Color(0xFFE9E4E2), pil = Color(0xFF141414),
+)
+
+/** Gelap hangat (bukan abu kebiruan), senada dengan maroon. Teks maroon dicerahkan supaya terbaca. */
+val PaletGelap = Palet(
+    latar = Color(0xFF121010), kartu = Color(0xFF1E1A1A), kartuGelap = Color(0xFF2A2424), teks = Color(0xFFF2EDEC),
+    abu = Color(0xFFB3AAA9), garis = Color(0xFF3A3434), garisTipis = Color(0xFF2B2626),
+    maroonTeks = Color(0xFFF0939B), sorot = Color(0xFF3E1A1E), sorotTeks = Color(0xFFF6C3C8),
+    hijau = Color(0xFF9AD4A8), hijauMuda = Color(0xFF1B2E20), lambangHitam = Color(0xFF3D3636),
+    chip = Color(0xFF2E2828), pil = Color(0xFF7A1016),
+)
+
+val LocalPalet = staticCompositionLocalOf { PaletTerang }
 
 object Warna {
     val Maroon = Color(0xFF7A1016)
     val MaroonGelap = Color(0xFF5A0B10)
     val MaroonMuda = Color(0xFFB4626B)
+    /** Teks merah muda di atas permukaan maroon. */
     val MerahMuda = Color(0xFFF9DCE0)
+    /** Permukaan gelap merek: layar pembuka, layar pindai. */
     val Hitam = Color(0xFF141414)
-    val Latar = Color(0xFFF6F3F2)
-    val Garis = Color(0xFFE4DEDD)
-    val GarisTipis = Color(0xFFF0EBEA)
-    val Abu = Color(0xFF5C5656)
+    /** Teks abu terang di atas permukaan gelap. */
     val AbuMuda = Color(0xFFD8D1D0)
-    val Hijau = Color(0xFF1E5B2E)
-    val HijauMuda = Color(0xFFEAF3EC)
+
+    val Latar: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.latar
+    val Kartu: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.kartu
+    val KartuGelap: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.kartuGelap
+    val Teks: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.teks
+    val Abu: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.abu
+    val Garis: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.garis
+    val GarisTipis: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.garisTipis
+    val MaroonTeks: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.maroonTeks
+    val Sorot: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.sorot
+    val SorotTeks: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.sorotTeks
+    val Hijau: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.hijau
+    val HijauMuda: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.hijauMuda
+    val LambangHitam: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.lambangHitam
+    val Chip: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.chip
+    val Pil: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.pil
+}
+
+/** Tampilan gelap atau tidak, menurut pilihan pengguna. */
+@Composable
+fun pakaiGelap(t: Tema): Boolean = when (t) {
+    Tema.SISTEM -> isSystemInDarkTheme()
+    Tema.TERANG -> false
+    Tema.GELAP -> true
 }
 
 @Composable
-fun TemaStrukin(isi: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Warna.Maroon,
-            onPrimary = Color.White,
-            secondary = Warna.Hitam,
-            onSecondary = Color.White,
-            background = Warna.Latar,
-            onBackground = Warna.Hitam,
-            surface = Color.White,
-            onSurface = Warna.Hitam,
-            surfaceVariant = Warna.Latar,
-            onSurfaceVariant = Warna.Abu,
-            outline = Warna.Garis,
-            error = Warna.Maroon,
-        ),
-        content = isi,
-    )
+fun TemaStrukin(gelap: Boolean = false, isi: @Composable () -> Unit) {
+    val p = if (gelap) PaletGelap else PaletTerang
+    val skema = if (gelap) {
+        darkColorScheme(
+            primary = p.maroonTeks, onPrimary = Warna.Hitam,
+            primaryContainer = Warna.Maroon, onPrimaryContainer = Color.White,
+            secondary = p.teks, onSecondary = p.latar,
+            secondaryContainer = p.sorot, onSecondaryContainer = p.sorotTeks,
+            background = p.latar, onBackground = p.teks,
+            surface = p.kartu, onSurface = p.teks,
+            surfaceVariant = p.kartuGelap, onSurfaceVariant = p.abu,
+            surfaceContainerLowest = p.latar, surfaceContainerLow = p.kartu, surfaceContainer = p.kartu,
+            surfaceContainerHigh = p.kartuGelap, surfaceContainerHighest = p.kartuGelap,
+            outline = p.garis, outlineVariant = p.garisTipis, error = p.maroonTeks,
+        )
+    } else {
+        lightColorScheme(
+            primary = Warna.Maroon, onPrimary = Color.White,
+            secondary = Warna.Hitam, onSecondary = Color.White,
+            secondaryContainer = p.sorot, onSecondaryContainer = p.sorotTeks,
+            background = p.latar, onBackground = p.teks,
+            surface = p.kartu, onSurface = p.teks,
+            surfaceVariant = p.latar, onSurfaceVariant = p.abu,
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+            surfaceContainerHigh = Color.White, surfaceContainerHighest = p.latar,
+            outline = p.garis, outlineVariant = p.garisTipis, error = Warna.Maroon,
+        )
+    }
+    CompositionLocalProvider(LocalPalet provides p) {
+        MaterialTheme(colorScheme = skema, content = isi)
+    }
 }
 
 /** Kepala layar dengan tombol kembali. */
@@ -79,7 +160,7 @@ fun TemaStrukin(isi: @Composable () -> Unit) {
 fun Kepala(
     judul: String,
     onKembali: (() -> Unit)?,
-    warna: Color = Warna.Hitam,
+    warna: Color = Warna.Teks,
     kanan: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -90,7 +171,7 @@ fun Kepala(
         if (onKembali != null) {
             IconButton(
                 onClick = onKembali,
-                modifier = Modifier.size(44.dp).clip(CircleShape).background(Color.White),
+                modifier = Modifier.size(44.dp).clip(CircleShape).background(Warna.Kartu),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }
         }
         Text(judul, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = warna, modifier = Modifier.weight(1f))
@@ -101,7 +182,7 @@ fun Kepala(
 /** Kelompok isi berlatar putih. */
 @Composable
 fun Kelompok(modifier: Modifier = Modifier, isi: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Warna.Kartu) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), content = isi)
     }
 }
@@ -128,7 +209,7 @@ fun TombolGaris(teks: String, onClick: () -> Unit, modifier: Modifier = Modifier
         onClick = onClick,
         modifier = modifier.height(52.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Warna.Hitam),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Warna.Teks),
     ) { Text(teks, fontWeight = FontWeight.SemiBold) }
 }
 
@@ -136,7 +217,7 @@ fun TombolGaris(teks: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun LambangToko(toko: Toko, ukuran: Int = 40, nama: String? = null) {
     val (huruf, warna) = when (toko) {
-        Toko.INDOMARET -> "I" to Warna.Hitam
+        Toko.INDOMARET -> "I" to Warna.LambangHitam
         Toko.ALFAMART -> "A" to Warna.Maroon
         else -> (nama?.firstOrNull { it.isLetter() }?.uppercase() ?: "?") to Warna.MaroonMuda
     }
@@ -178,7 +259,7 @@ fun Garis() {
 }
 
 @Composable
-fun Lencana(teks: String, latar: Color = Warna.MerahMuda, warna: Color = Warna.Maroon) {
+fun Lencana(teks: String, latar: Color = Warna.Sorot, warna: Color = Warna.SorotTeks) {
     Text(
         teks,
         fontSize = 10.sp,

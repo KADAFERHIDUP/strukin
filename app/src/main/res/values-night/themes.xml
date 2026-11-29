@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Latar saat aplikasi baru dibuka di HP bertema gelap, supaya tidak berkedip putih. -->
+    <style name="Theme.Strukin" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF121010</item>
+        <item name="android:statusBarColor">#FF121010</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#FF1E1A1A</item>
+    </style>
+</resources>

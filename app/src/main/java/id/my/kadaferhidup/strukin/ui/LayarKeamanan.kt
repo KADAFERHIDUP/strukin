@@ -87,7 +87,7 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
     Column(Modifier.fillMaxSize()) {
         Kepala("Data & keamanan", { vm.kembali() })
         IsiGulir {
-            Surface(shape = RoundedCornerShape(20.dp), color = Warna.Hitam) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Warna.KartuGelap) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Data kamu tetap di HP ini", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text("✓  Tanpa izin internet: foto dan teks struk diproses di HP.", color = Warna.AbuMuda, fontSize = 12.sp)
@@ -190,7 +190,7 @@ private fun tanggal(ms: Long): String =
     Format.tanggalJam(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime())
 
 @Composable
-private fun BarisSakelar(
+fun BarisSakelar(
     judul: String,
     keterangan: String?,
     nilai: Boolean,
@@ -242,7 +242,7 @@ private fun DialogSandi(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                galat?.let { Text(it, color = Warna.Maroon, fontSize = 12.sp) }
+                galat?.let { Text(it, color = Warna.MaroonTeks, fontSize = 12.sp) }
             }
         },
         confirmButton = {

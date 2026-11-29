@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,14 +48,17 @@ import androidx.compose.ui.unit.sp
 import id.my.kadaferhidup.strukin.core.CatatanStruk
 import id.my.kadaferhidup.strukin.core.PantauHarga
 import id.my.kadaferhidup.strukin.core.PolaBelanja
+import id.my.kadaferhidup.strukin.core.Pemasukan
 import id.my.kadaferhidup.strukin.core.RingkasanBulan
+import id.my.kadaferhidup.strukin.core.SisaUang
 import id.my.kadaferhidup.strukin.core.Rupiah
 import id.my.kadaferhidup.strukin.core.Toko
 import id.my.kadaferhidup.strukin.data.Pengaturan
 import java.time.LocalDateTime
 import java.time.YearMonth
 
-private val WARNA_KATEGORI = listOf(Warna.Maroon, Warna.Hitam, Warna.MaroonMuda, Color(0xFFE8B4B9), Warna.AbuMuda)
+private val WARNA_KATEGORI: List<Color>
+    @Composable @ReadOnlyComposable get() = listOf(Warna.Maroon, Warna.Teks, Warna.MaroonMuda, Color(0xFFE8B4B9), Warna.AbuMuda)
 
 // ---------------- Pembuka ----------------
 
@@ -116,9 +120,10 @@ private fun BarisStrukMini(kiri: String, kanan: String) {
 // ---------------- Beranda ----------------
 
 @Composable
-fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan) {
+fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan, masuk: List<Pemasukan>) {
     var bulan by remember { mutableStateOf(YearMonth.now()) }
     val r = remember(semua, bulan) { RingkasanBulan.hitung(semua, bulan) }
+    val sisa = remember(semua, masuk, bulan) { SisaUang.hitung(masuk, semua, bulan) }
     val anggaranTotal = setel.anggaran.firstOrNull { it.kategori() == null }
     val terbaru = remember(semua) { semua.sortedByDescending { it.waktu() ?: LocalDateTime.MIN }.take(5) }
 
@@ -167,6 +172,20 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
             }
         }
 
+        if (sisa.adaPemasukan()) {
+            KartuSisa(sisa) { vm.buka(Layar.HalPemasukan) }
+        } else if (masuk.isEmpty()) {
+            Kelompok {
+                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Catat pemasukan supaya sisa uangmu bulan ini kelihatan.", fontSize = 13.sp,
+                        modifier = Modifier.weight(1f))
+                    JarakLebar(8)
+                    Text("Catat", fontSize = 13.sp, color = Warna.MaroonTeks, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { vm.buka(Layar.HalPemasukan) }.padding(8.dp))
+                }
+            }
+        }
+
         if (r.totalHemat() > 0) {
             Text("Kamu hemat ${Rupiah.format(r.totalHemat())} dari potongan bulan ini.", fontSize = 13.sp)
         }
@@ -175,7 +194,7 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
             Kelompok {
                 Row(Modifier.padding(vertical = 8.dp)) {
                     Text("Kategori", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("Lihat semua", fontSize = 12.sp, color = Warna.Maroon,
+                    Text("Lihat semua", fontSize = 12.sp, color = Warna.MaroonTeks,
                         modifier = Modifier.clickable { vm.keTab(Layar.Statistik) })
                 }
                 BagianKategori(r)
@@ -185,7 +204,7 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
 
         Row {
             Text("Struk terbaru", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (semua.isNotEmpty()) Text("Riwayat", fontSize = 12.sp, color = Warna.Maroon,
+            if (semua.isNotEmpty()) Text("Riwayat", fontSize = 12.sp, color = Warna.MaroonTeks,
                 modifier = Modifier.clickable { vm.keTab(Layar.Riwayat) })
         }
         if (terbaru.isEmpty()) {
@@ -206,7 +225,7 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
 @Composable
 fun PemilihBulan(bulan: YearMonth, ubah: (YearMonth) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { ubah(bulan.minusMonths(1)) }) { Text("‹", fontSize = 20.sp, color = Warna.Hitam) }
+        TextButton(onClick = { ubah(bulan.minusMonths(1)) }) { Text("‹", fontSize = 20.sp, color = Warna.Teks) }
         Text(Format.bulan(bulan), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         TextButton(
             onClick = { ubah(bulan.plusMonths(1)) },
@@ -347,7 +366,7 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
     Column(Modifier.fillMaxSize().background(Warna.Maroon)) {
         Kepala("Detail struk", { vm.kembali() }, Color.White)
         IsiGulir {
-            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 6.dp), color = Color.White) {
+            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 6.dp), color = Warna.Kartu) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(s.namaTampil(), fontWeight = FontWeight.Bold, fontSize = 16.sp,
                         modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -363,9 +382,9 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                     Jarak(6)
                     for (i in s.items()) {
                         BarisMono("${i.nama()} ${i.qty()}×${Format.angka(i.hargaSatuan())}", Format.angka(i.subtotal()))
-                        if (i.potongan() > 0) BarisMono("  Potongan", "−" + Format.angka(i.potongan()), Warna.Maroon)
+                        if (i.potongan() > 0) BarisMono("  Potongan", "−" + Format.angka(i.potongan()), Warna.MaroonTeks)
                     }
-                    if (s.potonganLain() != 0L) BarisMono("Potongan struk", "−" + Format.angka(s.potonganLain()), Warna.Maroon)
+                    if (s.potonganLain() != 0L) BarisMono("Potongan struk", "−" + Format.angka(s.potonganLain()), Warna.MaroonTeks)
                     Jarak(6)
                     Garis()
                     Jarak(6)
@@ -428,7 +447,7 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
 }
 
 @Composable
-private fun BarisMono(kiri: String, kanan: String, warna: Color = Warna.Hitam) {
+private fun BarisMono(kiri: String, kanan: String, warna: Color = Warna.Teks) {
     Row(Modifier.fillMaxWidth()) {
         Text(kiri, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = warna, modifier = Modifier.weight(1f))
         Text(kanan, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = warna)
@@ -447,7 +466,7 @@ private fun InfoKecil(judul: String, nilai: String, modifier: Modifier) {
 
 @Composable
 private fun TombolPutih(teks: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = modifier.clickable(onClick = onClick)) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Warna.Kartu, modifier = modifier.clickable(onClick = onClick)) {
         Text(teks, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 16.dp))
     }
@@ -480,7 +499,7 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
                         Text(
                             if (p >= 0) "Naik $p% dari ${Format.bulan(bulan.minusMonths(1))}"
                             else "Turun ${-p}% dari ${Format.bulan(bulan.minusMonths(1))}",
-                            fontSize = 12.sp, color = Warna.Maroon, fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp, color = Warna.MaroonTeks, fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -493,7 +512,7 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
                             Box(
                                 Modifier.fillMaxWidth().height((110 * v / maks).toInt().coerceAtLeast(4).dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (b == bulan) Warna.Maroon else Color(0xFFE9E4E2))
+                                    .background(if (b == bulan) Warna.Maroon else Warna.Chip)
                             )
                             Text(Format.bulanPendek(b), fontSize = 11.sp, color = Warna.Abu)
                         }
@@ -504,7 +523,7 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
         Kelompok {
             Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Belanja per tempat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                val warnaToko = mapOf(Toko.INDOMARET to Warna.Hitam, Toko.ALFAMART to Warna.Maroon,
+                val warnaToko = mapOf(Toko.INDOMARET to Warna.Teks, Toko.ALFAMART to Warna.Maroon,
                     Toko.TIDAK_DIKENAL to Warna.MaroonMuda)
                 val jml = r.perToko().values.sum().coerceAtLeast(1)
                 Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp))) {
@@ -528,14 +547,14 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Warna.Hitam, modifier = Modifier.weight(1f)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Warna.KartuGelap, modifier = Modifier.weight(1f)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Hemat dari promo", color = Warna.AbuMuda, fontSize = 11.sp)
                     Text(Rupiah.format(r.totalHemat()), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Surface(
-                shape = RoundedCornerShape(20.dp), color = Color.White,
+                shape = RoundedCornerShape(20.dp), color = Warna.Kartu,
                 modifier = Modifier.weight(1f).clickable { vm.buka(Layar.HalPantau) },
             ) {
                 Column(Modifier.padding(14.dp)) {
@@ -573,6 +592,7 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
                 }
             }
         }
+        TombolLaporan(vm, bulan)
     }
 }
 

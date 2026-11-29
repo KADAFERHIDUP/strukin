@@ -7,9 +7,13 @@ import id.my.kadaferhidup.strukin.core.Anggaran
 import id.my.kadaferhidup.strukin.core.CatatanStruk
 import id.my.kadaferhidup.strukin.core.Kategori
 import id.my.kadaferhidup.strukin.core.KunciPin
+import id.my.kadaferhidup.strukin.core.Pemasukan
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+
+/** Pilihan tampilan: ikut pengaturan HP, selalu terang, atau selalu gelap. */
+enum class Tema(val label: String) { SISTEM("Ikuti HP"), TERANG("Terang"), GELAP("Gelap") }
 
 /** Barang di daftar belanja. */
 data class BarangDaftar(val nama: String, val centang: Boolean = false)
@@ -30,6 +34,9 @@ data class Pengaturan(
     /** Kategori yang dipilih pengguna untuk nama barang tertentu (kunci PantauHarga). */
     val kategoriPilihan: Map<String, Kategori> = emptyMap(),
     val cadanganTerakhir: Long = 0,
+    val tema: Tema = Tema.SISTEM,
+    /** Kabari lewat notifikasi saat anggaran terpakai 80% dan saat lewat batas. */
+    val notifAnggaran: Boolean = false,
 ) {
     val pinAktif: Boolean get() = pinHash != null && pinSalt != null
 
@@ -53,6 +60,8 @@ data class Pengaturan(
             .put("biometrik", biometrik)
             .put("layarAman", layarAman)
             .put("cadanganTerakhir", cadanganTerakhir)
+            .put("tema", tema.name)
+            .put("notifAnggaran", notifAnggaran)
         if (sertakanPin && pinAktif) {
             o.put("pinSalt", pinSalt).put("pinHash", pinHash).put("pinIterasi", pinIterasi)
                 .put("pinGagal", pinGagal).put("terkunciSampai", terkunciSampai)
@@ -106,6 +115,8 @@ data class Pengaturan(
                 daftarBelanja = daftar,
                 kategoriPilihan = kat,
                 cadanganTerakhir = o.optLong("cadanganTerakhir"),
+                tema = runCatching { Tema.valueOf(o.optString("tema")) }.getOrDefault(Tema.SISTEM),
+                notifAnggaran = o.optBoolean("notifAnggaran"),
             )
         }
     }
@@ -119,6 +130,7 @@ class Gudang(context: Context) {
     private val dir = context.applicationContext.filesDir
     private val berkasStruk = AtomicFile(File(dir, "struk.json"))
     private val berkasSetel = AtomicFile(File(dir, "pengaturan.json"))
+    private val berkasMasuk = AtomicFile(File(dir, "pemasukan.json"))
     val folderFoto: File = File(dir, "foto").apply { mkdirs() }
 
     /** True jika file struk ternyata rusak saat dimuat; isinya sudah diamankan, tidak ditimpa. */
@@ -142,6 +154,22 @@ class Gudang(context: Context) {
 
     @Synchronized
     fun simpanStruk(semua: List<CatatanStruk>) = tulis(berkasStruk, StrukJson.daftarKeJson(semua).toString())
+
+    @Synchronized
+    fun muatPemasukan(): List<Pemasukan> {
+        if (!berkasMasuk.baseFile.exists()) return emptyList()
+        return try {
+            PemasukanJson.daftarDariJson(JSONArray(String(berkasMasuk.readFully(), Charsets.UTF_8)))
+        } catch (e: Exception) {
+            val aman = File(dir, "pemasukan-rusak.json")
+            if (!aman.exists()) berkasMasuk.baseFile.copyTo(aman)
+            adaBerkasRusak = true
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun simpanPemasukan(semua: List<Pemasukan>) = tulis(berkasMasuk, PemasukanJson.daftarKeJson(semua).toString())
 
     @Synchronized
     fun muatPengaturan(): Pengaturan = runCatching {

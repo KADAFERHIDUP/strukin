@@ -66,6 +66,9 @@ fun LayarPindai(vm: AppViewModel) {
     val galeri = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.prosesFoto(uri)
     }
+    val galeriBanyak = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAKS_ANTREAN)) { uris ->
+        vm.prosesBanyak(uris)
+    }
 
     Column(Modifier.fillMaxSize().background(Warna.Hitam)) {
         Kepala("Pindai struk", { vm.kembali() }, Color.White)
@@ -95,10 +98,22 @@ fun LayarPindai(vm: AppViewModel) {
                 vm.keluarSebentar()
                 kamera.launch(u)
             }, Modifier.fillMaxWidth())
-            TombolGarisTerang("Pilih dari galeri") {
-                vm.keluarSebentar()
-                galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f)) {
+                    TombolGarisTerang("Pilih dari galeri") {
+                        vm.keluarSebentar()
+                        galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    TombolGarisTerang("Beberapa sekaligus") {
+                        vm.keluarSebentar()
+                        galeriBanyak.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
             }
+            Text("Pilih sampai $MAKS_ANTREAN foto struk sekaligus; tiap struk diperiksa satu per satu sebelum disimpan.",
+                color = Warna.AbuMuda, fontSize = 11.sp)
             TextButton(onClick = { vm.manual() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Isi manual tanpa foto", color = Color.White)
             }
@@ -147,7 +162,14 @@ fun LayarPeriksa(vm: AppViewModel) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        Kepala(if (vm.drafId == null) "Periksa hasil" else "Ubah struk", { vm.kembali() }, Color.White)
+                        Kepala(
+                            when {
+                                vm.dalamAntrean -> "Struk ${vm.antreanKe} dari ${vm.antreanTotal}"
+                                vm.drafId == null -> "Periksa hasil"
+                                else -> "Ubah struk"
+                            },
+                            { vm.kembali() }, Color.White,
+                        )
                     }
                 }
                 Text("Total di struk", color = Warna.MerahMuda, fontSize = 12.sp,
@@ -222,20 +244,20 @@ fun LayarPeriksa(vm: AppViewModel) {
                 val cocok = d.cocok()
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (cocok) Warna.HijauMuda else Warna.MerahMuda,
+                    color = if (cocok) Warna.HijauMuda else Warna.Sorot,
                 ) {
                     Text(
                         if (cocok) "Jumlah barang cocok dengan total struk"
                         else "Jumlah barang ${Rupiah.format(d.jumlahHitung())}, beda " +
                             "${Rupiah.format(Math.abs(d.selisih().asLong))} dari total. Cek barang yang terlewat.",
-                        color = if (cocok) Warna.Hijau else Warna.MaroonGelap,
+                        color = if (cocok) Warna.Hijau else Warna.SorotTeks,
                         fontSize = 12.sp, fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(12.dp),
                     )
                 }
             }
             d.peringatan().filter { !it.startsWith("Jumlah barang") }.forEach {
-                Text("• $it", fontSize = 12.sp, color = Warna.MaroonGelap)
+                Text("• $it", fontSize = 12.sp, color = Warna.SorotTeks)
             }
 
             Kelompok {
@@ -259,7 +281,7 @@ fun LayarPeriksa(vm: AppViewModel) {
                             Text("${item.qty()} × ${Format.angka(item.hargaSatuan())} · ${item.kategori().label()}",
                                 fontSize = 11.sp, color = Warna.Abu)
                             if (item.potongan() > 0) {
-                                Text("Potongan −${Format.angka(item.potongan())}", fontSize = 11.sp, color = Warna.Maroon)
+                                Text("Potongan −${Format.angka(item.potongan())}", fontSize = 11.sp, color = Warna.MaroonTeks)
                             }
                         }
                         Text(Format.angka(item.bersih()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -267,11 +289,13 @@ fun LayarPeriksa(vm: AppViewModel) {
                 }
                 Garis()
                 TextButton(onClick = { editIndex = -1 }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Tambah barang", color = Warna.Maroon)
+                    Text("Tambah barang", color = Warna.MaroonTeks)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (vm.drafId == null) {
+                if (vm.dalamAntrean) {
+                    TombolGaris("Lewati", { vm.lewatiAntrean() }, Modifier.weight(1f))
+                } else if (vm.drafId == null) {
                     TombolGaris(if (vm.tumpukan.getOrNull(vm.tumpukan.size - 2) is Layar.Pindai) "Foto ulang" else "Batal",
                         { vm.kembali() }, Modifier.weight(1f))
                 }
@@ -334,7 +358,7 @@ private fun DialogBarang(awal: ItemStruk?, onBatal: () -> Unit, onHapus: (() -> 
                         }
                     }
                 }
-                galat?.let { Text(it, color = Warna.Maroon, fontSize = 12.sp) }
+                galat?.let { Text(it, color = Warna.MaroonTeks, fontSize = 12.sp) }
             }
         },
         confirmButton = {
@@ -356,7 +380,7 @@ private fun DialogBarang(awal: ItemStruk?, onBatal: () -> Unit, onHapus: (() -> 
         },
         dismissButton = {
             Row {
-                if (onHapus != null) TextButton(onClick = onHapus) { Text("Hapus", color = Warna.Maroon) }
+                if (onHapus != null) TextButton(onClick = onHapus) { Text("Hapus", color = Warna.MaroonTeks) }
                 TextButton(onClick = onBatal) { Text("Batal") }
             }
         },

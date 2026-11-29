@@ -20,11 +20,18 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.lifecycle.ViewModelProvider
+import id.my.kadaferhidup.strukin.data.Tema
+import id.my.kadaferhidup.strukin.ui.AppViewModel
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * Aplikasi dijalankan sungguhan di emulator, lalu setiap layar dan alur utama diketuk seperti
@@ -39,6 +46,9 @@ class AlurAplikasiTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
 
     private var aktivitas: ActivityScenario<MainActivity>? = null
+
+    /** Hari ini, supaya struk selalu masuk bulan berjalan (anggaran dan notifikasi hanya untuk bulan ini). */
+    private val TANGGAL_STRUK = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy")) + " 00:05"
 
     @Before
     fun dataBersih() {
@@ -160,7 +170,7 @@ class AlurAplikasiTest {
         compose.ketuk("Isi manual tanpa foto")
         compose.tunggu("Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
-        compose.isi("Tanggal dan jam", "21-11-2026 19:30")
+        compose.isi("Tanggal dan jam", TANGGAL_STRUK)
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Tambah barang")
         compose.isi("Nama barang", "Cuci Setrika")
@@ -203,7 +213,7 @@ class AlurAplikasiTest {
         }
         // Struk yang sama (tempat, total, dan waktu di struk sama) diisi lagi tanpa rincian barang.
         compose.isi("Nama tempat", "Laundry Bersih")
-        compose.isi("Tanggal dan jam", "21-11-2026 19:30")
+        compose.isi("Tanggal dan jam", TANGGAL_STRUK)
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
         compose.tunggu("Struk ini sepertinya sudah tersimpan")
@@ -289,5 +299,98 @@ class AlurAplikasiTest {
         repeat(2) { ketikPin("207319") }
         compose.tunggu("PIN aktif", substring = true, ms = 30_000)
         compose.tunggu("Buka dengan sidik jari")
+    }
+
+    private fun vm(): AppViewModel {
+        var v: AppViewModel? = null
+        aktivitas?.onActivity { v = ViewModelProvider(it)[AppViewModel::class.java] }
+        return requireNotNull(v)
+    }
+
+    @Test
+    fun pemasukanDanSisaUang() {
+        mulai()
+        compose.tunggu("Catat pemasukan supaya", substring = true)
+        compose.ketuk("Catat")
+        compose.tunggu("Belum ada pemasukan", substring = true)
+        compose.ketuk("Catat pemasukan")
+        compose.isi("Jumlah (Rp)", "3.000.000")
+        compose.isi("Catatan", "Gaji November")
+        compose.jari(compose.onNodeWithText("Simpan"))
+        compose.tunggu("Gaji November")
+        compose.teks("+Rp3.000.000").assertExists()
+
+        // Belanja Rp49.500 mengurangi sisa uang di Beranda.
+        compose.kembali()
+        simpanStrukManual()
+        compose.kembali()
+        compose.tunggu("Sisa uang", substring = true)
+        compose.teks("Rp2.950.500").assertExists()
+    }
+
+    @Test
+    fun temaGelapBisaDipilih() {
+        mulai()
+        compose.jari(compose.onNodeWithContentDescription("Lainnya"))
+        compose.tunggu("Tampilan")
+        compose.ketuk("Gelap")
+        compose.waitUntil(5_000) { vm().setel.value.tema == Tema.GELAP }
+        // Semua tab tetap tampil di tampilan gelap.
+        compose.jari(compose.onNodeWithContentDescription("Beranda"))
+        compose.tunggu("Halo,")
+        compose.jari(compose.onNodeWithContentDescription("Statistik"))
+        compose.tunggu("Belanja per tempat")
+        compose.jari(compose.onNodeWithContentDescription("Lainnya"))
+        compose.ketuk("Terang")
+        compose.waitUntil(5_000) { vm().setel.value.tema == Tema.TERANG }
+    }
+
+    @Test
+    fun pindaiBeberapaStrukSekaligus() {
+        mulai()
+        val aset = InstrumentationRegistry.getInstrumentation().context.assets
+        val uris = listOf("alfamart-asli-12nov.png", "alfamart-asli-22nov.png").map { nama ->
+            val f = java.io.File(ctx.cacheDir, "uji-$nama")
+            aset.open("struk/$nama").use { masuk -> f.outputStream().use { masuk.copyTo(it) } }
+            android.net.Uri.fromFile(f)
+        }
+        aktivitas?.onActivity { ViewModelProvider(it)[AppViewModel::class.java].prosesBanyak(uris) }
+        compose.tunggu("Struk 1 dari 2", ms = 60_000)
+        compose.teks("Rp16.900").assertExists()
+        compose.ketuk("Simpan struk")
+        compose.tunggu("Struk 2 dari 2", ms = 60_000)
+        compose.teks("Rp53.300").assertExists()
+        compose.ketuk("Lewati")
+        compose.tunggu("Riwayat struk")
+        compose.tunggu("1 struk tersimpan, 1 dilewati.")
+        assertEquals(1, vm().struk.value.size)
+    }
+
+    @Test
+    fun notifikasiAnggaranSaatLewatBatas() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            inst.uiAutomation.grantRuntimePermission(ctx.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        mulai()
+        compose.jari(compose.onNodeWithContentDescription("Lainnya"))
+        compose.ketuk("Anggaran")
+        compose.ketuk("Kabari lewat notifikasi")
+        compose.waitUntil(5_000) { vm().setel.value.notifAnggaran }
+        compose.ketuk("Tambah anggaran")
+        compose.isi("Batas sebulan", "40.000")
+        compose.jari(compose.onNodeWithText("Simpan"))
+        compose.tunggu("Semua belanja")
+        compose.kembali()
+        compose.jari(compose.onNodeWithContentDescription("Beranda"))
+        compose.tunggu("Halo,")
+        simpanStrukManual()
+        compose.waitUntil(10_000) { nm.activeNotifications.any { it.id == 999 } }
+        val n = nm.activeNotifications.first { it.id == 999 }.notification
+        assertEquals("Anggaran lewat batas", n.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertTrue(n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Rp9.500"))
+        nm.cancelAll()
     }
 }

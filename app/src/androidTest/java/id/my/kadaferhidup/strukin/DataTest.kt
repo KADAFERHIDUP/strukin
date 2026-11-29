@@ -7,10 +7,13 @@ import id.my.kadaferhidup.strukin.core.CatatanStruk
 import id.my.kadaferhidup.strukin.core.Kategori
 import id.my.kadaferhidup.strukin.core.KunciPin
 import id.my.kadaferhidup.strukin.core.PembacaStruk
+import id.my.kadaferhidup.strukin.core.Pemasukan
+import id.my.kadaferhidup.strukin.core.SumberPemasukan
 import id.my.kadaferhidup.strukin.data.BarangDaftar
 import id.my.kadaferhidup.strukin.data.Gudang
 import id.my.kadaferhidup.strukin.data.Pengaturan
 import id.my.kadaferhidup.strukin.data.StrukJson
+import id.my.kadaferhidup.strukin.data.Tema
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.LocalDate
 
 /** Penyimpanan di HP: JSON bolak-balik tanpa kehilangan data, dan file rusak tidak pernah ditimpa. */
 @RunWith(AndroidJUnit4::class)
@@ -92,5 +96,30 @@ class DataTest {
         assertTrue(g.muatStruk().isEmpty())
         assertTrue(g.adaBerkasRusak)
         assertEquals("{ini bukan json", File(ctx.filesDir, "struk-rusak.json").readText())
+    }
+
+    @Test
+    fun pemasukanTersimpanDanTemaIkutPengaturan() {
+        val g = Gudang(ctx)
+        val masuk = listOf(
+            Pemasukan(1, LocalDate.of(2026, 11, 1), 3_000_000, SumberPemasukan.GAJI, "Gaji November"),
+            Pemasukan(2, LocalDate.of(2026, 11, 15), 250_000, SumberPemasukan.USAHA, ""),
+        )
+        g.simpanPemasukan(masuk)
+        assertEquals(masuk, Gudang(ctx).muatPemasukan())
+
+        g.simpanPengaturan(Pengaturan(nama = "Ahmad Umraithi", tema = Tema.GELAP, notifAnggaran = true))
+        val p = Gudang(ctx).muatPengaturan()
+        assertEquals(Tema.GELAP, p.tema)
+        assertTrue(p.notifAnggaran)
+    }
+
+    @Test
+    fun filePemasukanRusakDiamankan() {
+        File(ctx.filesDir, "pemasukan.json").writeText("{rusak")
+        val g = Gudang(ctx)
+        assertTrue(g.muatPemasukan().isEmpty())
+        assertTrue(g.adaBerkasRusak)
+        assertEquals("{rusak", File(ctx.filesDir, "pemasukan-rusak.json").readText())
     }
 }

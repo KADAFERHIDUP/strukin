@@ -15,12 +15,14 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.my.kadaferhidup.strukin.ui.AppViewModel
 import id.my.kadaferhidup.strukin.ui.StrukinApp
+import id.my.kadaferhidup.strukin.ui.pakaiGelap
 import id.my.kadaferhidup.strukin.widget.StrukinWidget
 
 /** FragmentActivity (turunan ComponentActivity) karena BiometricPrompt membutuhkannya. */
 class MainActivity : FragmentActivity() {
     private companion object {
         val LATAR = AndroidColor.rgb(0xF6, 0xF3, 0xF2)
+        val KARTU_GELAP = AndroidColor.rgb(0x1E, 0x1A, 0x1A)
     }
 
     private val vm: AppViewModel by viewModels()
@@ -37,9 +39,14 @@ class MainActivity : FragmentActivity() {
         tanganiIntent(intent)
         setContent {
             val setel by vm.setel.collectAsStateWithLifecycle()
-            // Layar kunci berlatar maroon: ikon status bar dibuat terang supaya tetap terbaca.
-            LaunchedEffect(vm.terkunci) {
-                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !vm.terkunci
+            val gelap = pakaiGelap(setel.tema)
+            // Ikon status bar terang di tampilan gelap dan di layar kunci (berlatar maroon).
+            LaunchedEffect(gelap, vm.terkunci) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (gelap) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(LATAR, LATAR),
+                    navigationBarStyle = if (gelap) SystemBarStyle.dark(KARTU_GELAP) else SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.WHITE),
+                )
+                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !gelap && !vm.terkunci
             }
             LaunchedEffect(setel.layarAman) {
                 if (setel.layarAman) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -68,6 +75,9 @@ class MainActivity : FragmentActivity() {
     private fun tanganiIntent(intent: Intent?) {
         if (intent?.action == StrukinWidget.AKSI_PINDAI) {
             vm.mintaPindai = true
+        }
+        if (intent?.action == Notifikasi.AKSI_ANGGARAN) {
+            vm.mintaAnggaran = true
         }
     }
 }

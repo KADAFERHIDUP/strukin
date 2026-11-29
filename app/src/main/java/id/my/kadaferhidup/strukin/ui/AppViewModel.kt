@@ -20,14 +20,21 @@ import id.my.kadaferhidup.strukin.core.EksporCsv
 import id.my.kadaferhidup.strukin.core.ItemStruk
 import id.my.kadaferhidup.strukin.core.Kategori
 import id.my.kadaferhidup.strukin.core.KunciPin
+import id.my.kadaferhidup.strukin.core.LaporanBulan
+import id.my.kadaferhidup.strukin.core.Pemasukan
+import id.my.kadaferhidup.strukin.core.Rupiah
+import id.my.kadaferhidup.strukin.core.SumberPemasukan
 import id.my.kadaferhidup.strukin.core.PantauHarga
 import id.my.kadaferhidup.strukin.core.PembacaStruk
 import id.my.kadaferhidup.strukin.core.Struk
 import id.my.kadaferhidup.strukin.core.Toko
 import id.my.kadaferhidup.strukin.data.BarangDaftar
 import id.my.kadaferhidup.strukin.data.Gudang
+import id.my.kadaferhidup.strukin.data.PemasukanJson
 import id.my.kadaferhidup.strukin.data.Pengaturan
+import id.my.kadaferhidup.strukin.data.Tema
 import id.my.kadaferhidup.strukin.data.StrukJson
+import id.my.kadaferhidup.strukin.Notifikasi
 import id.my.kadaferhidup.strukin.ocr.Ocr
 import id.my.kadaferhidup.strukin.widget.StrukinWidget
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +48,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.concurrent.Executors
@@ -61,7 +69,11 @@ sealed interface Layar {
     data object HalToko : Layar
     data object Keamanan : Layar
     data object AturPin : Layar
+    data object HalPemasukan : Layar
 }
+
+/** Paling banyak foto yang dipindai sekaligus. */
+const val MAKS_ANTREAN = 10
 
 /** Aplikasi dikunci jika ditinggalkan lebih lama dari ini. */
 const val JEDA_KUNCI_MS = 30_000L
@@ -76,6 +88,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val struk: StateFlow<List<CatatanStruk>> = _struk
     private val _setel = MutableStateFlow(Pengaturan())
     val setel: StateFlow<Pengaturan> = _setel
+    private val _pemasukan = MutableStateFlow<List<Pemasukan>>(emptyList())
+    val pemasukan: StateFlow<List<Pemasukan>> = _pemasukan
 
     val tumpukan = mutableStateListOf<Layar>()
     val layar: Layar? get() = tumpukan.lastOrNull()
@@ -99,6 +113,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Diset saat aplikasi dibuka dari tombol "Pindai struk" di widget. */
     var mintaPindai by mutableStateOf(false)
+    /** Diset saat aplikasi dibuka dari notifikasi anggaran. */
+    var mintaAnggaran by mutableStateOf(false)
+
+    // Antrean "pindai beberapa struk sekaligus": foto diperiksa satu per satu.
+    private val antrean = ArrayDeque<File>()
+    var antreanTotal by mutableStateOf(0)
+        private set
+    var antreanKe by mutableStateOf(0)
+        private set
+    private var antreanTersimpan = 0
+    private var antreanDilewati = 0
+    val dalamAntrean: Boolean get() = antreanTotal > 0
 
     private var keluarSengajaSejak = 0L
     private var waktuKeluar = 0L
@@ -106,11 +132,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val (s, p) = withContext(Dispatchers.IO) { gudang.muatStruk() to gudang.muatPengaturan() }
+            _pemasukan.value = withContext(Dispatchers.IO) { gudang.muatPemasukan() }
             _struk.value = s
             _setel.value = p
             terkunci = p.pinAktif
             if (gudang.adaBerkasRusak) {
-                pesan = "Catatan struk lama tidak bisa dibaca dan sudah diamankan. Pulihkan dari file cadangan jika ada."
+                pesan = "Sebagian catatan lama tidak bisa dibaca dan sudah diamankan. Pulihkan dari file cadangan jika ada."
             }
             tumpukan.add(if (p.sudahMulai) Layar.Beranda else Layar.Pembuka)
             siap = true
@@ -130,6 +157,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** True jika ada layar yang ditutup; false jika sudah di layar paling bawah. */
     fun kembali(): Boolean {
+        // Kembali dari layar periksa saat memindai banyak struk: hentikan antreannya, jangan tinggalkan setengah jalan.
+        if (layar is Layar.Periksa && dalamAntrean) {
+            hentikanAntrean()
+            return true
+        }
         if (tumpukan.size <= 1) return false
         tumpukan.removeAt(tumpukan.lastIndex)
         return true
@@ -205,6 +237,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBiometrik(aktif: Boolean) = simpanSetel(_setel.value.copy(biometrik = aktif))
     fun setLayarAman(aktif: Boolean) = simpanSetel(_setel.value.copy(layarAman = aktif))
+    fun setTema(t: Tema) = simpanSetel(_setel.value.copy(tema = t))
+    fun setNotifAnggaran(aktif: Boolean) = simpanSetel(_setel.value.copy(notifAnggaran = aktif))
 
     fun selesaiPembuka(nama: String) {
         simpanSetel(_setel.value.copy(nama = nama.trim().take(40), sudahMulai = true))
@@ -231,6 +265,98 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 sibuk = null
             }
+        }
+    }
+
+    /** Beberapa foto dari galeri: disalin dulu ke memori aplikasi, lalu diperiksa satu per satu. */
+    fun prosesBanyak(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) {
+            prosesFoto(uris[0])
+            return
+        }
+        sibuk = "Menyiapkan ${minOf(uris.size, MAKS_ANTREAN)} foto…"
+        viewModelScope.launch {
+            val dir = File(getApplication<Application>().cacheDir, "antrean")
+            val berkas = withContext(Dispatchers.IO) {
+                dir.listFiles()?.forEach { it.delete() }
+                dir.mkdirs()
+                uris.take(MAKS_ANTREAN).mapIndexedNotNull { i, u -> runCatching { salin(u, File(dir, "$i.jpg")) }.getOrNull() }
+            }
+            antrean.clear()
+            antrean.addAll(berkas)
+            antreanTotal = berkas.size
+            antreanKe = 0
+            antreanTersimpan = 0
+            antreanDilewati = uris.size - berkas.size
+            sibuk = null
+            if (uris.size > MAKS_ANTREAN) pesan = "Paling banyak $MAKS_ANTREAN foto sekaligus; sisanya tidak diambil."
+            lanjutAntrean()
+        }
+    }
+
+    private fun lanjutAntrean() {
+        val f = antrean.removeFirstOrNull()
+        if (f == null) {
+            selesaiAntrean()
+            return
+        }
+        antreanKe++
+        sibuk = "Membaca struk $antreanKe dari $antreanTotal…"
+        viewModelScope.launch {
+            val hasil = runCatching {
+                terapkanKategoriPilihan(pembaca.baca(Ocr.bacaTeks(getApplication<Application>(), Uri.fromFile(f))))
+            }
+            sibuk = null
+            hasil.onSuccess { s ->
+                drafFoto = f
+                draf = s
+                drafId = null
+                drafSesi++
+                if (layar !is Layar.Periksa) buka(Layar.Periksa)
+            }.onFailure {
+                f.delete()
+                antreanDilewati++
+                pesan = "Foto ke-$antreanKe tidak terbaca, dilewati."
+                lanjutAntrean()
+            }
+        }
+    }
+
+    /** Struk di antrean yang tidak jadi disimpan. */
+    fun lewatiAntrean() {
+        drafFoto?.delete()
+        drafFoto = null
+        draf = null
+        dobel = null
+        antreanDilewati++
+        lanjutAntrean()
+    }
+
+    /** Menghentikan antrean di tengah jalan; struk yang sudah disimpan tetap tersimpan. */
+    fun hentikanAntrean() {
+        drafFoto?.delete()
+        drafFoto = null
+        draf = null
+        antreanDilewati += 1 + antrean.size
+        antrean.forEach { it.delete() }
+        antrean.clear()
+        selesaiAntrean()
+    }
+
+    private fun selesaiAntrean() {
+        val tersimpan = antreanTersimpan
+        val dilewati = antreanDilewati
+        antreanTotal = 0
+        antreanKe = 0
+        while (layar is Layar.Periksa || layar is Layar.Pindai) {
+            if (!kembali()) break
+        }
+        if (tersimpan > 0) keTab(Layar.Riwayat)
+        pesan = when {
+            tersimpan == 0 -> "Tidak ada struk yang disimpan."
+            dilewati == 0 -> "$tersimpan struk tersimpan."
+            else -> "$tersimpan struk tersimpan, $dilewati dilewati."
         }
     }
 
@@ -308,10 +434,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _struk.value = baru
             centangYangDibeli(d)
             StrukinWidget.perbarui(getApplication<Application>())
-            pesan = cekAnggaran(baru, d)
+            kabariAnggaran(semua, baru, d)
             draf = null
             drafId = null
             drafFoto = null
+            if (dalamAntrean) {
+                antreanTersimpan++
+                lanjutAntrean()
+                return@launch
+            }
+            pesan = cekAnggaran(baru, d)
             while (layar is Layar.Periksa || layar is Layar.Pindai || layar is Layar.Detail) {
                 if (!kembali()) break
             }
@@ -353,6 +485,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun fotoStruk(id: Long): File? = gudang.foto(id).takeIf { it.exists() }
 
+    /** Notifikasi hanya untuk bulan berjalan dan hanya saat ambang 80% atau batas baru terlewati. */
+    private fun kabariAnggaran(sebelum: List<CatatanStruk>, sesudah: List<CatatanStruk>, s: Struk) {
+        val p = _setel.value
+        val w = s.waktu() ?: return
+        if (!p.notifAnggaran || p.anggaran.isEmpty() || YearMonth.from(w) != YearMonth.now()) return
+        Notifikasi.kirimAnggaran(getApplication<Application>(), Anggaran.ambangBaru(p.anggaran, sebelum, sesudah, YearMonth.now()))
+    }
+
     private fun cekAnggaran(semua: List<CatatanStruk>, s: Struk): String {
         val bulan = YearMonth.from(s.waktu() ?: LocalDateTime.now())
         val lewat = Anggaran.semuaStatus(_setel.value.anggaran, semua, bulan)
@@ -379,9 +519,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun salinKeDraf(uri: Uri): File {
+        val dir = File(getApplication<Application>().cacheDir, "kamera").apply { mkdirs() }
+        return salin(uri, File(dir, "draf.jpg"))
+    }
+
+    /** Menyalin foto ke memori aplikasi, paling besar 30 MB. */
+    private fun salin(uri: Uri, tujuan: File): File {
         val app = getApplication<Application>()
-        val dir = File(app.cacheDir, "kamera").apply { mkdirs() }
-        val tujuan = File(dir, "draf.jpg")
         if (uri.scheme == "file" && uri.path == tujuan.path) return tujuan
         app.contentResolver.openInputStream(uri).use { masuk ->
             requireNotNull(masuk) { "foto tidak bisa dibuka" }
@@ -467,6 +611,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         simpanSetel(p.copy(daftarBelanja = p.daftarBelanja.filter { !it.centang }))
     }
 
+    // ---------------- Pemasukan ----------------
+
+    /** @return pesan galat untuk pengguna, atau null jika tersimpan. */
+    fun tambahPemasukan(tanggal: LocalDate, jumlah: Long, sumber: SumberPemasukan, catatan: String): String? {
+        val semua = _pemasukan.value
+        val p = runCatching {
+            Pemasukan((semua.maxOfOrNull { it.id() } ?: 0L) + 1, tanggal, jumlah, sumber, catatan)
+        }.getOrElse { return it.message }
+        val baru = semua + p
+        _pemasukan.value = baru
+        viewModelScope.launch(penulis) { gudang.simpanPemasukan(baru) }
+        pesan = "Pemasukan ${Rupiah.format(jumlah)} tercatat."
+        return null
+    }
+
+    fun hapusPemasukan(id: Long) {
+        val baru = _pemasukan.value.filter { it.id() != id }
+        _pemasukan.value = baru
+        viewModelScope.launch(penulis) { gudang.simpanPemasukan(baru) }
+        pesan = "Pemasukan dihapus."
+    }
+
+    // ---------------- Laporan PDF ----------------
+
+    fun buatLaporan(uri: Uri, bulan: YearMonth) {
+        sibuk = "Menyusun laporan…"
+        viewModelScope.launch {
+            try {
+                val l = withContext(Dispatchers.Default) {
+                    LaporanBulan.susun(_struk.value, _pemasukan.value, _setel.value.anggaran, bulan)
+                }
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt").use {
+                        LaporanPdf.tulis(l, _setel.value.nama, requireNotNull(it))
+                    }
+                }
+                pesan = "Laporan ${Format.bulan(bulan)} tersimpan."
+            } catch (e: Exception) {
+                pesan = "Laporan gagal disimpan."
+            } finally {
+                sibuk = null
+            }
+        }
+    }
+
     // ---------------- Cadangan, pulihkan, ekspor ----------------
 
     fun buatCadangan(uri: Uri, sandi: CharArray) {
@@ -478,6 +667,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .put("versi", 1)
                     .put("dibuat", LocalDateTime.now().toString())
                     .put("struk", StrukJson.daftarKeJson(_struk.value))
+                    .put("pemasukan", PemasukanJson.daftarKeJson(_pemasukan.value))
                     .put("pengaturan", _setel.value.keJson(sertakanPin = false))
                 val berkas = withContext(Dispatchers.Default) {
                     Cadangan.kunci(isi.toString().toByteArray(Charsets.UTF_8), sandi)
@@ -526,11 +716,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         kategoriPilihan = cadSetel.kategoriPilihan + p.kategoriPilihan,
                     )
                 )
-                withContext(penulis) { gudang.simpanStruk(semua) }
+                var masuk = _pemasukan.value
+                var masukDitambah = 0
+                o.optJSONArray("pemasukan")?.let { arr ->
+                    var idBerikut = (masuk.maxOfOrNull { it.id() } ?: 0L) + 1
+                    for (m in PemasukanJson.daftarDariJson(arr)) {
+                        if (masuk.any { it.samaIsi(m) }) continue
+                        masuk = masuk + Pemasukan(idBerikut++, m.tanggal(), m.jumlah(), m.sumber(), m.catatan())
+                        masukDitambah++
+                    }
+                }
+                withContext(penulis) {
+                    gudang.simpanStruk(semua)
+                    gudang.simpanPemasukan(masuk)
+                }
                 _struk.value = semua
+                _pemasukan.value = masuk
                 StrukinWidget.perbarui(getApplication<Application>())
-                pesan = if (ditambah == 0) "Semua struk di cadangan sudah ada di HP ini."
-                else "$ditambah struk dipulihkan."
+                pesan = when {
+                    ditambah == 0 && masukDitambah == 0 -> "Semua isi cadangan sudah ada di HP ini."
+                    masukDitambah == 0 -> "$ditambah struk dipulihkan."
+                    else -> "$ditambah struk dan $masukDitambah pemasukan dipulihkan."
+                }
             } catch (e: Cadangan.GagalDibuka) {
                 pesan = e.message
             } catch (e: Exception) {
