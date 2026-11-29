@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,12 +61,14 @@ private val WARNA_KATEGORI = listOf(Warna.Maroon, Warna.Hitam, Warna.MaroonMuda,
 @Composable
 fun LayarPembuka(vm: AppViewModel) {
     var nama by remember { mutableStateOf("") }
+    // Bisa digulir dan naik di atas keyboard: di HP layar kecil tombol Mulai tidak boleh terjepit.
     Column(
-        Modifier.fillMaxSize().background(Warna.Hitam).padding(24.dp),
+        Modifier.fillMaxSize().background(Warna.Hitam).imePadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Strukin", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(270.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(260.dp).clip(CircleShape).background(Warna.Maroon))
             Surface(shape = RoundedCornerShape(12.dp), color = Color.White, modifier = Modifier.size(190.dp, 200.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -90,6 +95,10 @@ fun LayarPembuka(vm: AppViewModel) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { vm.selesaiPembuka(nama) }),
         )
         TombolUtama("Mulai", { vm.selesaiPembuka(nama) }, Modifier.fillMaxWidth())
         Text("Tanpa akun dan tanpa internet. Semua data tersimpan di HP-mu.", color = Warna.AbuMuda, fontSize = 11.sp)

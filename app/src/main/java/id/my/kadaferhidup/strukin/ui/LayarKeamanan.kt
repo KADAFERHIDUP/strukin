@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -359,8 +360,13 @@ private fun LayarPapanPin(
     onHapus: () -> Unit,
     onBiometrik: (() -> Unit)?,
 ) {
+    // Layar pendek (HP kecil, layar terbagi): jarak dan tombol diperkecil supaya papan angka tetap muat.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Warna.Maroon).systemBarsPadding()) {
+    val pendek = maxHeight < 620.dp
+    val tinggiTombol = if (pendek) 50.dp else 64.dp
+    val jarak = if (pendek) 8.dp else 12.dp
     Column(
-        Modifier.fillMaxSize().background(Warna.Maroon).systemBarsPadding().padding(horizontal = 32.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = if (pendek) 12.dp else 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (onKembali != null) {
@@ -368,14 +374,14 @@ private fun LayarPapanPin(
                 TextButton(onClick = onKembali) { Text("Batal", color = Color.White) }
             }
         }
-        Box(Modifier.padding(top = 32.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(Color.White),
+        Box(Modifier.padding(top = if (pendek) 4.dp else 32.dp).size(if (pendek) 44.dp else 56.dp).clip(RoundedCornerShape(18.dp)).background(Color.White),
             contentAlignment = Alignment.Center) {
             Text("S", color = Warna.Maroon, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        Text(judul, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
+        Text(judul, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (pendek) 10.dp else 20.dp))
         Text(keterangan, color = Warna.MerahMuda, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp))
-        Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(top = if (pendek) 14.dp else 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(KunciPin.PANJANG) { i ->
                 Box(
                     Modifier.size(14.dp).clip(CircleShape)
@@ -385,28 +391,38 @@ private fun LayarPapanPin(
         }
         Box(Modifier.weight(1f))
         val baris = listOf(listOf('1', '2', '3'), listOf('4', '5', '6'), listOf('7', '8', '9'))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(jarak)) {
             baris.forEach { r ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    r.forEach { a -> TombolAngka(a.toString(), Modifier.weight(1f)) { onAngka(a) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(jarak)) {
+                    r.forEach { a -> TombolAngka(a.toString(), Modifier.weight(1f), tinggiTombol) { onAngka(a) } }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (onBiometrik != null) TombolAngka("Sidik jari", Modifier.weight(1f), kecil = true, onClick = onBiometrik)
-                else Box(Modifier.weight(1f))
-                TombolAngka("0", Modifier.weight(1f)) { onAngka('0') }
-                TombolAngka("Hapus", Modifier.weight(1f), kecil = true, onClick = onHapus)
+            Row(horizontalArrangement = Arrangement.spacedBy(jarak)) {
+                if (onBiometrik != null) {
+                    TombolAngka("Sidik jari", Modifier.weight(1f), tinggiTombol, kecil = true, onClick = onBiometrik)
+                } else {
+                    Box(Modifier.weight(1f))
+                }
+                TombolAngka("0", Modifier.weight(1f), tinggiTombol) { onAngka('0') }
+                TombolAngka("Hapus", Modifier.weight(1f), tinggiTombol, kecil = true, onClick = onHapus)
             }
         }
+    }
     }
 }
 
 @Composable
-private fun TombolAngka(teks: String, modifier: Modifier, kecil: Boolean = false, onClick: () -> Unit) {
+private fun TombolAngka(
+    teks: String,
+    modifier: Modifier,
+    tinggi: androidx.compose.ui.unit.Dp,
+    kecil: Boolean = false,
+    onClick: () -> Unit,
+) {
     Box(
-        modifier.height(64.dp).clip(RoundedCornerShape(20.dp))
+        modifier.height(tinggi).clip(RoundedCornerShape(20.dp))
             .background(if (kecil) Color.Transparent else Warna.MaroonGelap)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(teks, color = Color.White, fontSize = if (kecil) 13.sp else 24.sp, fontWeight = FontWeight.Medium)

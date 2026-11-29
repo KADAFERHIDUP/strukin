@@ -115,12 +115,14 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 ## Menjalankan tes
 
 ```bash
-./gradlew :struk-core:test                 # 53 tes logika, tanpa Android
+./gradlew :struk-core:test                 # 58 tes logika, tanpa Android
 ./gradlew :app:connectedDebugAndroidTest   # di HP atau emulator yang tersambung
 ```
 
-`struk-core` punya 53 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
+`struk-core` punya 58 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
 (ATM BSI, transfer BRI, laundry, SPBU, rumah makan dengan PB1, apotek, token PLN, toko baju, warung).
+`OcrNyataTest` memakai teks persis keluaran ML Kit dari foto struk asli, lengkap dengan salah bacanya
+(qty hilang, `33OML`, bulan `||`), supaya pembaca tahan terhadap OCR sungguhan.
 
 Tes di HP/emulator (`app/src/androidTest`):
 

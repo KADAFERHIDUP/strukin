@@ -58,6 +58,14 @@ public final class PembacaStruk {
     private static final Pattern BERPEMISAH = Pattern.compile("\\(?-?(RP\\.?)?\\d{1,3}([.,]\\d{3})+\\)?-?");
     private static final Pattern QTY_SATUAN = Pattern.compile("^(\\d{1,3}(?:[.,]\\d{1,2})?)([A-Za-z]{1,6})$");
     private static final Pattern ANGKA_QTY = Pattern.compile("^\\d{1,3}(?:[.,]\\d{1,2})?$");
+    /** Ukuran kemasan yang huruf O-nya sebenarnya angka nol: "33OML", "20OML", "1O0G". */
+    private static final Pattern UKURAN_SALAH_O = Pattern.compile(
+            "^(\\d[\\dO]*)(ML|L|G|GR|KG|MG|CC|GM)$", Pattern.CASE_INSENSITIVE);
+    /** Nominal dengan O untuk 0: "6,2O0", "1O.000". */
+    private static final Pattern NOMINAL_SALAH_O = Pattern.compile("^-?\\d[\\dO]*[.,][\\dO]{3}([.,][\\dO]{3})*-?$");
+    /** Nomor Bon Alfamart "W560-898-1811CHCZ": empat angka setelah tanda hubung kedua adalah tanggal dan bulan. */
+    private static final Pattern BON_ALFAMART = Pattern.compile(
+            "\\bBON\\b\\s*:?\\s*[A-Z0-9]{2,6}-\\d{2,4}-(\\d{2})(\\d{2})");
     private static final Pattern VOLUME = Pattern.compile("VOLUME[^0-9]{0,12}(\\d{1,3}(?:[.,]\\d{1,3})?)");
     private static final Set<String> SATUAN = new HashSet<>(Arrays.asList(
             "KG", "KILO", "PCS", "PC", "PCE", "LTR", "LITER", "L", "BKS", "BTL", "PSG", "SET", "PORSI", "PRS",
@@ -112,6 +120,9 @@ public final class PembacaStruk {
         String alamat = cariAlamat(baris);
         Waktu waktuDitemukan = cariWaktuDiSemua(baris);
         LocalDateTime waktu = waktuDitemukan == null ? null : waktuDitemukan.waktu;
+        if (toko == Toko.ALFAMART && waktu != null) {
+            waktu = cocokkanDenganBon(waktu, semuaBesar);
+        }
         boolean jamTerbaca = waktuDitemukan != null && waktuDitemukan.adaJam;
 
         if (jenis == Jenis.TARIK_TUNAI || jenis == Jenis.TRANSFER || jenis == Jenis.SETORAN) {
@@ -695,17 +706,35 @@ public final class PembacaStruk {
      */
     private static boolean batalkan(String[] tok, List<ItemStruk> items) {
         String[] t = buangPenghubung(tok);
-        if (t.length < 4 || !t[t.length - 3].startsWith("-")) {
+        int n = t.length;
+        if (n < 3 || !t[n - 1].startsWith("-")) {
             return false;
         }
-        OptionalLong q = Angka.qty(t[t.length - 3].substring(1));
-        OptionalLong h = Angka.rupiah(t[t.length - 2]);
-        OptionalLong s = Angka.rupiah(t[t.length - 1]);
-        String nama = gabung(t, 0, t.length - 3);
-        if (!q.isPresent() || !h.isPresent() || !s.isPresent() || s.getAsLong() >= 0 || !namaWajar(nama)) {
+        OptionalLong h = Angka.rupiah(t[n - 2]);
+        OptionalLong s = Angka.rupiah(t[n - 1]);
+        if (!h.isPresent() || !s.isPresent() || h.getAsLong() <= 0 || s.getAsLong() >= 0) {
             return false;
         }
-        long qty = q.getAsLong();
+        long qty;
+        String nama;
+        String tq = n >= 4 ? t[n - 3] : "";
+        OptionalLong q = Angka.qty(tq.startsWith("-") ? tq.substring(1) : tq);
+        if (q.isPresent()) {
+            // "-1 200 -200", atau OCR menghilangkan minus di qty: "1 200 -200"
+            qty = q.getAsLong();
+            nama = gabung(t, 0, n - 3);
+        } else {
+            // OCR menghilangkan "-1": "KP BRANDING (M) 200 -200"
+            long sub = -s.getAsLong();
+            if (sub % h.getAsLong() != 0) {
+                return false;
+            }
+            qty = sub / h.getAsLong();
+            nama = gabung(t, 0, n - 2);
+        }
+        if (qty < 1 || !namaWajar(nama)) {
+            return false;
+        }
         String kunci = PantauHarga.kunci(nama);
         for (int i = items.size() - 1; i >= 0; i--) {
             ItemStruk lama = items.get(i);
@@ -746,6 +775,11 @@ public final class PembacaStruk {
                 }
             }
         }
+        // "NAMA HARGA SUBTOTAL" yang angka qty-nya hilang dibaca OCR: "TEBS COOL 330ML 6,200 6,200".
+        ItemStruk tanpaQty = barisTanpaQty(t);
+        if (tanpaQty != null) {
+            return tanpaQty;
+        }
         // "NAMA BARANG 16,900" atau "2 Nasi Goreng 50.000": nominal harus berpemisah ribuan seperti di struk.
         if (t.length >= 2) {
             String terakhir = t[t.length - 1];
@@ -767,6 +801,39 @@ public final class PembacaStruk {
             }
         }
         return null;
+    }
+
+    /**
+     * Dua nominal di ujung baris tanpa qty di antaranya. Qty dihitung dari subtotal ÷ harga. Nominal polos
+     * tanpa pemisah ribuan ("KP BRANDING (L) 500 500") hanya diterima jika keduanya sama.
+     */
+    private static ItemStruk barisTanpaQty(String[] t) {
+        int n = t.length;
+        if (n < 3) {
+            return null;
+        }
+        String th = t[n - 2];
+        String ts = t[n - 1];
+        boolean berpemisah = BERPEMISAH.matcher(th.toUpperCase(Locale.ROOT)).matches()
+                && BERPEMISAH.matcher(ts.toUpperCase(Locale.ROOT)).matches();
+        boolean polosSama = th.matches("\\d{3,6}") && th.equals(ts);
+        if (!berpemisah && !polosSama) {
+            return null;
+        }
+        OptionalLong h = Angka.rupiah(th);
+        OptionalLong s = Angka.rupiah(ts);
+        String nama = gabung(t, 0, n - 2);
+        if (!h.isPresent() || !s.isPresent() || h.getAsLong() <= 0 || s.getAsLong() <= 0 || !namaWajar(nama)
+                || bolehJadiKepala(nama) || Angka.qty(t[n - 3]).isPresent()) {
+            return null;
+        }
+        long harga = h.getAsLong();
+        long sub = s.getAsLong();
+        if (sub % harga == 0 && sub / harga <= 999) {
+            return new ItemStruk(nama, sub / harga, harga, sub, 0, Kategori.tebak(nama), false);
+        }
+        // Harga dan subtotal tidak berkelipatan: subtotal yang dipakai, pengguna diminta mengecek.
+        return new ItemStruk(nama, 1, sub, sub, 0, Kategori.tebak(nama), true);
     }
 
     /** "Cuci Setrika 3,5 Kg 7.000 24.500", "Bed Cover 1 pcs 25.000 25.000", "Kain 2kg 7.000 14.000". */
@@ -836,9 +903,46 @@ public final class PembacaStruk {
         return new ItemStruk(nama, qty, h.getAsLong(), s.getAsLong(), 0, Kategori.tebak(nama), !konsisten);
     }
 
+    /** Huruf O yang terbaca di tempat angka 0 pada ukuran kemasan dan nominal. "Kopi O" tidak diubah. */
+    static String perbaikiNol(String x) {
+        Matcher m = UKURAN_SALAH_O.matcher(x);
+        if (m.matches() && m.group(1).indexOf('O') >= 0) {
+            return m.group(1).replace('O', '0') + m.group(2);
+        }
+        if (x.indexOf('O') >= 0 && NOMINAL_SALAH_O.matcher(x).matches()) {
+            return x.replace('O', '0');
+        }
+        return x;
+    }
+
+    /** Tanggal dan bulan dari nomor Bon Alfamart dipakai untuk membetulkan salah satu yang salah dibaca OCR. */
+    private static LocalDateTime cocokkanDenganBon(LocalDateTime w, String semuaBesar) {
+        Matcher m = BON_ALFAMART.matcher(semuaBesar);
+        if (!m.find()) {
+            return w;
+        }
+        int hari = Integer.parseInt(m.group(1));
+        int bulan = Integer.parseInt(m.group(2));
+        if (hari < 1 || hari > 31 || bulan < 1 || bulan > 12) {
+            return w;
+        }
+        try {
+            if (w.getDayOfMonth() == hari && w.getMonthValue() != bulan) {
+                return w.withMonth(bulan);
+            }
+            if (w.getMonthValue() == bulan && w.getDayOfMonth() != hari) {
+                return w.withDayOfMonth(hari);
+            }
+        } catch (java.time.DateTimeException e) {
+            return w;
+        }
+        return w;
+    }
+
     private static String[] buangPenghubung(String[] tok) {
         List<String> hasil = new ArrayList<>();
-        for (String x : tok) {
+        for (String raw : tok) {
+            String x = perbaikiNol(raw);
             String u = x.toUpperCase(Locale.ROOT);
             if (!x.isEmpty() && !u.equals("X") && !x.equals("@") && !x.equals(":") && !x.equals("=")
                     && !u.equals("RP") && !u.equals("RP.") && !u.equals("IDR")) {
@@ -1027,7 +1131,18 @@ public final class PembacaStruk {
         return null;
     }
 
-    private static Waktu cariWaktu(String baris) {
+    /** "09-||-2026" dan "09-Il-2026": garis tegak, I, dan l di antara angka tanggal adalah angka 1. */
+    private static String rapikanTanggal(String baris) {
+        String r = baris.replace('|', '1');
+        for (int i = 0; i < 2; i++) {
+            r = r.replaceAll("(?<=[0-9./:-])[Il](?=[0-9Il./:-])", "1")
+                    .replaceAll("(?<=[0-9./:-])O(?=[0-9O./:-])", "0");
+        }
+        return r;
+    }
+
+    private static Waktu cariWaktu(String asli) {
+        String baris = rapikanTanggal(asli);
         Matcher iso = TANGGAL_ISO.matcher(baris);
         while (iso.find()) {
             Waktu w = buatWaktu(Integer.parseInt(iso.group(3)), Integer.parseInt(iso.group(2)),
