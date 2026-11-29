@@ -104,6 +104,15 @@ class AlurAplikasiTest {
         waitForIdle()
     }
 
+    private fun keyboardTerbuka(): Boolean {
+        var terbuka = false
+        aktivitas?.onActivity { a ->
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(a.window.decorView)
+            terbuka = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return terbuka
+    }
+
     private fun mulai() {
         aktivitas = ActivityScenario.launch(MainActivity::class.java)
         compose.tunggu("Mulai")
@@ -148,7 +157,18 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.tunggu("Halo,")
         compose.onNodeWithContentDescription("Pindai struk").performClick()
+        compose.tunggu("Isi manual tanpa foto")
+        val sebelum = compose.isiLayar()
+        val keyboardSebelum = keyboardTerbuka()
         compose.ketuk("Isi manual tanpa foto")
+        try {
+            compose.tunggu("Periksa hasil", ms = 5_000)
+        } catch (e: AssertionError) {
+            throw AssertionError(
+                "Ketukan 'Isi manual tanpa foto' tidak membuka layar periksa. Keyboard sebelum ketuk: " +
+                    "$keyboardSebelum, sesudah: ${keyboardTerbuka()}\n--- Layar sebelum ketuk ---\n$sebelum", e,
+            )
+        }
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
