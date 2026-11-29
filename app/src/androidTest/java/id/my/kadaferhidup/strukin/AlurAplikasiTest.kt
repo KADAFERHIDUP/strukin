@@ -133,14 +133,14 @@ class AlurAplikasiTest {
     private fun simpanStrukManual() {
         compose.onNodeWithContentDescription("Pindai struk").performClick()
         var fokusJendela = "?"
-        aktivitas?.onActivity { fokusJendela = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+        aktivitas?.onActivity { fokusJendela = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
         android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
         compose.ketuk("Isi manual tanpa foto")
         try {
             compose.tunggu("Periksa hasil", ms = 5_000)
         } catch (e: AssertionError) {
             var sesudah = "?"
-            aktivitas?.onActivity { sesudah = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+            aktivitas?.onActivity { sesudah = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
             throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
         }
         compose.isi("Nama tempat", "Laundry Bersih")
@@ -175,14 +175,14 @@ class AlurAplikasiTest {
         compose.tunggu("Halo,")
         compose.onNodeWithContentDescription("Pindai struk").performClick()
         var fokusJendela = "?"
-        aktivitas?.onActivity { fokusJendela = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+        aktivitas?.onActivity { fokusJendela = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
         android.util.Log.i("StrukinOcr", "Sebelum ketuk isi manual: $fokusJendela")
         compose.ketuk("Isi manual tanpa foto")
         try {
             compose.tunggu("Periksa hasil", ms = 5_000)
         } catch (e: AssertionError) {
             var sesudah = "?"
-            aktivitas?.onActivity { sesudah = "hasWindowFocus=" + it.hasWindowFocus() + " fokus=" + it.currentFocus }
+            aktivitas?.onActivity { sesudah = "touchMode=" + it.window.decorView.isInTouchMode + " hasWindowFocus=" + it.hasWindowFocus() }
             throw AssertionError("Ketukan pertama tidak sampai. Sebelum: $fokusJendela; sesudah: $sesudah", e)
         }
         compose.isi("Nama tempat", "Laundry Bersih")
