@@ -190,12 +190,27 @@ class AlurAplikasiTest {
             compose.tunggu("Periksa hasil", ms = 5_000)
         } catch (e: AssertionError) {
             val tumpukanSetelahSentuh = tumpukan()
+            // Ketukan sungguhan lewat sistem (seperti jari pengguna), bukan suntikan langsung Compose.
+            val node = compose.teks("Isi manual tanpa foto").fetchSemanticsNode()
+            val b = node.boundsInWindow
+            val lokasi = IntArray(2)
+            aktivitas?.onActivity { it.window.decorView.getLocationOnScreen(lokasi) }
+            val x = (lokasi[0] + b.center.x).toInt()
+            val y = (lokasi[1] + b.center.y).toInt()
+            androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(x, y)
+            Thread.sleep(1500)
+            compose.waitForIdle()
+            val tumpukanSetelahJari = tumpukan()
+            val diJari = "ketukan sistem di ($x,$y): $tumpukanSetelahJari"
+            if (tumpukanSetelahJari.contains("Periksa")) {
+                throw AssertionError("Hanya ketukan suntikan Compose yang tidak sampai; $diJari", e)
+            }
             compose.teks("Isi manual tanpa foto").performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
             throw AssertionError(
                 "Ketukan 'Isi manual tanpa foto' tidak membuka layar periksa. Keyboard sebelum ketuk: " +
                     "$keyboardSebelum, sesudah: ${keyboardTerbuka()}. Tumpukan setelah sentuh: $tumpukanSetelahSentuh, " +
-                    "setelah aksi OnClick langsung: ${tumpukan()}\n--- Jendela ---\n${jendela()}" +
+                    "$diJari, setelah aksi OnClick langsung: ${tumpukan()}\n--- Jendela ---\n${jendela()}" +
                     "\n--- Layar sebelum ketuk ---\n$sebelum", e,
             )
         }
