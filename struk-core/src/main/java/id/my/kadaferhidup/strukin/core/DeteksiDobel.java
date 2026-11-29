@@ -20,6 +20,10 @@ public final class DeteksiDobel {
             if (lama.toko() != baru.toko() || lama.totalDipakai() != baru.totalDipakai()) {
                 continue;
             }
+            // Dua tempat berbeda di luar Alfamart/Indomaret (laundry dan warung) bukan struk yang sama.
+            if (baru.toko() == Toko.TIDAK_DIKENAL && bedaNama(lama.namaToko(), baru.namaToko())) {
+                continue;
+            }
             if (baru.waktu() != null && lama.waktu() != null) {
                 if (baru.waktu().truncatedTo(ChronoUnit.MINUTES)
                         .equals(lama.waktu().truncatedTo(ChronoUnit.MINUTES))) {
@@ -30,6 +34,13 @@ public final class DeteksiDobel {
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean bedaNama(String a, String b) {
+        if (a == null || b == null || a.trim().isEmpty() || b.trim().isEmpty()) {
+            return false;
+        }
+        return !a.trim().equalsIgnoreCase(b.trim());
     }
 
     private static List<String> namaBarang(Struk s) {

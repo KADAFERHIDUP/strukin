@@ -381,7 +381,7 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                         Lencana("${Rupiah.format(s.uangPindah())} tarik tunai/transfer, tidak dihitung belanja",
                             Warna.Latar, Warna.Abu)
                     }
-                    if (!s.cocok() && s.total() != null) {
+                    if (!s.cocok() && s.total() != null && s.items().isNotEmpty()) {
                         Jarak(6)
                         Lencana("Jumlah barang beda ${Rupiah.format(Math.abs(s.selisih().asLong))} dari total struk")
                     }

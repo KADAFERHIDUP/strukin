@@ -277,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun simpanDraf(paksa: Boolean = false) {
-        val d = draf ?: return
+        val d = (draf ?: return).denganBarangPengganti()
         if (d.items().isEmpty() && (d.total() ?: 0L) <= 0L) {
             pesan = "Isi total struk atau tambahkan barang dulu."
             return

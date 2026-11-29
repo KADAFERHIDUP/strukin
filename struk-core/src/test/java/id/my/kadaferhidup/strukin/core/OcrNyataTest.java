@@ -92,4 +92,32 @@ class OcrNyataTest {
         assertEquals(2L, s.items().get(0).qty(), "7,000 / 3,500 = 2 meski angka qty hilang");
         assertTrue(s.items().get(1).perluCek());
     }
+
+    @Test
+    void strukManualHanyaTotalIkutStatistikKategori() {
+        Struk manual = new Struk(Toko.TIDAK_DIKENAL, null, "Laundry Bersih", null, LocalDateTime.of(2026, 11, 21, 19, 30),
+                new ArrayList<>(), 0, 49_500L, null, null, null, null, null, new ArrayList<>());
+        Struk s = manual.denganBarangPengganti();
+        assertEquals(1, s.items().size());
+        assertEquals("Belanja di Laundry Bersih", s.items().get(0).nama());
+        assertEquals(Kategori.JASA, s.items().get(0).kategori());
+        assertTrue(s.cocok());
+        assertEquals(49_500L, s.pengeluaran());
+        assertTrue(s.denganBarangPengganti() == s, "struk yang sudah berisi barang tidak diubah");
+    }
+
+    @Test
+    void dobelUntukTempatLainMembandingkanNamaTempat() {
+        LocalDateTime w = LocalDateTime.of(2026, 11, 21, 19, 30);
+        Struk laundry = new Struk(Toko.TIDAK_DIKENAL, null, "Laundry Bersih", null, w, new ArrayList<>(), 0, 20_000L,
+                null, null, null, null, null, new ArrayList<>()).denganBarangPengganti();
+        Struk warung = new Struk(Toko.TIDAK_DIKENAL, null, "Warung Bu Ani", null, w, new ArrayList<>(), 0, 20_000L,
+                null, null, null, null, null, new ArrayList<>()).denganBarangPengganti();
+        Struk laundryLagi = new Struk(Toko.TIDAK_DIKENAL, null, "laundry bersih ", null, w, new ArrayList<>(), 0, 20_000L,
+                null, null, null, null, null, new ArrayList<>()).denganBarangPengganti();
+        List<CatatanStruk> ada = new ArrayList<>();
+        ada.add(new CatatanStruk(1, laundry));
+        assertTrue(DeteksiDobel.cari(warung, ada).isEmpty(), "tempat beda bukan dobel");
+        assertTrue(DeteksiDobel.cari(laundryLagi, ada).isPresent(), "tempat sama, total dan waktu sama: dobel");
+    }
 }

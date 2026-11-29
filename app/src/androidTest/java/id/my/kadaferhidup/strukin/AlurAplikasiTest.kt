@@ -160,6 +160,7 @@ class AlurAplikasiTest {
         compose.ketuk("Isi manual tanpa foto")
         compose.tunggu("Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
+        compose.isi("Tanggal dan jam", "21-11-2026 19:30")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Tambah barang")
         compose.isi("Nama barang", "Cuci Setrika")
@@ -200,7 +201,9 @@ class AlurAplikasiTest {
             compose.ketuk("Isi manual tanpa foto")
             compose.tunggu("Periksa hasil")
         }
+        // Struk yang sama (tempat, total, dan waktu di struk sama) diisi lagi tanpa rincian barang.
         compose.isi("Nama tempat", "Laundry Bersih")
+        compose.isi("Tanggal dan jam", "21-11-2026 19:30")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
         compose.tunggu("Struk ini sepertinya sudah tersimpan")

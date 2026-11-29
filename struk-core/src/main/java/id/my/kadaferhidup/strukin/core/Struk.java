@@ -137,6 +137,20 @@ public record Struk(Toko toko, String cabang, String namaToko, String alamat, Lo
                 metodeBayar, jumlahItemTertulis, poinMember, peringatan);
     }
 
+    /**
+     * Struk yang hanya berisi total (diisi manual untuk warung, laundry, parkir) diberi satu baris pengganti
+     * "Belanja di ...", supaya ikut terhitung di statistik kategori dan tidak dianggap selisih dengan total.
+     */
+    public Struk denganBarangPengganti() {
+        if (!items.isEmpty() || total == null || total <= 0) {
+            return this;
+        }
+        String tempat = namaTampil();
+        long nilai = Math.addExact(total, potonganLain);
+        ItemStruk pengganti = new ItemStruk("Belanja di " + tempat, 1, nilai, nilai, 0, Kategori.tebak(tempat), false);
+        return denganIsi(toko, waktu, java.util.Collections.singletonList(pengganti), potonganLain, total);
+    }
+
     public OptionalLong selisih() {
         return total == null ? OptionalLong.empty() : OptionalLong.of(total - jumlahHitung());
     }
