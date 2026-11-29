@@ -1,9 +1,7 @@
 package id.my.kadaferhidup.strukin
 
 import androidx.compose.ui.test.ComposeTimeoutException
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,6 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -85,13 +84,22 @@ class AlurAplikasiTest {
         return this
     }
 
+    /**
+     * Ketukan lewat sistem di titik tengah tombol, seperti jari pengguna. Suntikan sentuhan langsung dari
+     * Compose sesekali tidak sampai setelah beberapa kali pindah layar di emulator, padahal ketukan
+     * sungguhan bekerja; tes ini ingin menguji yang dialami pengguna.
+     */
     private fun ComposeTestRule.ketuk(teks: String, substring: Boolean = false) {
         tunggu(teks, substring)
+        val node = teks(teks, substring).gulirJikaBisa()
         waitForIdle()
-        // Jeda sebesar reaksi manusia: ketukan yang disuntik di frame yang sama dengan pergantian layar
-        // tidak mencerminkan pemakaian nyata.
-        Thread.sleep(400)
-        teks(teks, substring).gulirJikaBisa().performClick()
+        // Posisi di layar (bukan di jendela), supaya tombol di dalam dialog juga kena.
+        val n = node.fetchSemanticsNode()
+        val x = n.positionOnScreen.x + n.size.width / 2f
+        val y = n.positionOnScreen.y + n.size.height / 2f
+        val jari = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        jari.click(x.toInt(), y.toInt())
+        jari.waitForIdle()
         waitForIdle()
     }
 
@@ -110,33 +118,8 @@ class AlurAplikasiTest {
         waitForIdle()
     }
 
-    /** Jendela yang sedang fokus dan semua jendela yang terlihat (dialog sistem bisa menelan ketukan). */
-    private fun jendela(): String {
-        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window windows")
-        val teks = android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
-        return teks.lines().filter {
-            it.contains("mCurrentFocus") || it.contains("mFocusedApp") || it.trimStart().startsWith("Window #") ||
-                it.contains("isOnScreen=true") || it.contains("isVisible=true")
-        }.joinToString("\n").take(5000)
-    }
 
-    private fun tumpukan(): String {
-        var hasil = "?"
-        aktivitas?.onActivity { a ->
-            val vm = androidx.lifecycle.ViewModelProvider(a)[id.my.kadaferhidup.strukin.ui.AppViewModel::class.java]
-            hasil = vm.tumpukan.toList().toString() + " draf=" + (vm.draf != null) + " dobel=" + (vm.dobel != null)
-        }
-        return hasil
-    }
 
-    private fun keyboardTerbuka(): Boolean {
-        var terbuka = false
-        aktivitas?.onActivity { a ->
-            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(a.window.decorView)
-            terbuka = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-        }
-        return terbuka
-    }
 
     private fun mulai() {
         aktivitas = ActivityScenario.launch(MainActivity::class.java)
@@ -182,38 +165,8 @@ class AlurAplikasiTest {
         compose.kembali()
         compose.tunggu("Halo,")
         compose.onNodeWithContentDescription("Pindai struk").performClick()
-        compose.tunggu("Isi manual tanpa foto")
-        val sebelum = compose.isiLayar()
-        val keyboardSebelum = keyboardTerbuka()
         compose.ketuk("Isi manual tanpa foto")
-        try {
-            compose.tunggu("Periksa hasil", ms = 5_000)
-        } catch (e: AssertionError) {
-            val tumpukanSetelahSentuh = tumpukan()
-            // Ketukan sungguhan lewat sistem (seperti jari pengguna), bukan suntikan langsung Compose.
-            val node = compose.teks("Isi manual tanpa foto").fetchSemanticsNode()
-            val b = node.boundsInWindow
-            val lokasi = IntArray(2)
-            aktivitas?.onActivity { it.window.decorView.getLocationOnScreen(lokasi) }
-            val x = (lokasi[0] + b.center.x).toInt()
-            val y = (lokasi[1] + b.center.y).toInt()
-            androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(x, y)
-            Thread.sleep(1500)
-            compose.waitForIdle()
-            val tumpukanSetelahJari = tumpukan()
-            val diJari = "ketukan sistem di ($x,$y): $tumpukanSetelahJari"
-            if (tumpukanSetelahJari.contains("Periksa")) {
-                throw AssertionError("Hanya ketukan suntikan Compose yang tidak sampai; $diJari", e)
-            }
-            compose.teks("Isi manual tanpa foto").performSemanticsAction(SemanticsActions.OnClick)
-            compose.waitForIdle()
-            throw AssertionError(
-                "Ketukan 'Isi manual tanpa foto' tidak membuka layar periksa. Keyboard sebelum ketuk: " +
-                    "$keyboardSebelum, sesudah: ${keyboardTerbuka()}. Tumpukan setelah sentuh: $tumpukanSetelahSentuh, " +
-                    "$diJari, setelah aksi OnClick langsung: ${tumpukan()}\n--- Jendela ---\n${jendela()}" +
-                    "\n--- Layar sebelum ketuk ---\n$sebelum", e,
-            )
-        }
+        compose.tunggu("Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
