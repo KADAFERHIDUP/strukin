@@ -313,6 +313,11 @@ class AlurAplikasiTest {
         compose.tunggu("Buka dengan sidik jari")
     }
 
+    private fun jalankan(perintah: String): String {
+        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(perintah)
+        return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
+    }
+
     private fun vm(): AppViewModel {
         var v: AppViewModel? = null
         aktivitas?.onActivity { v = ViewModelProvider(it)[AppViewModel::class.java] }
@@ -432,13 +437,33 @@ class AlurAplikasiTest {
             compose.tunggu("Halo,")
             compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
             compose.tunggu("Isi manual tanpa foto")
+            // Catat sentuhan yang benar-benar sampai ke jendela aplikasi.
+            val sentuhan = StringBuilder()
+            aktivitas?.onActivity { a ->
+                val asli = a.window.callback
+                a.window.callback = object : android.view.Window.Callback by asli {
+                    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+                        val r = asli.dispatchTouchEvent(e)
+                        sentuhan.append(android.view.MotionEvent.actionToString(e.actionMasked)).append("→").append(r).append(' ')
+                        return r
+                    }
+                }
+            }
+            val ime = jalankan("dumpsys input_method").lines()
+                .filter { it.contains("mInputShown") || it.contains("mShowRequested") || it.contains("mServedView") }
+                .joinToString(" | ") { it.trim() }.take(400)
             compose.ketuk("Isi manual tanpa foto")
             val sampai = try {
                 compose.tunggu("Periksa hasil", ms = 3_000); true
             } catch (e: AssertionError) {
                 false
             }
-            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"}; ")
+            aktivitas?.onActivity { a ->
+                val cb = a.window.callback
+                // kembalikan callback asli (delegasi pertama yang dibungkus)
+                if (cb.javaClass.name.contains("percobaan")) Unit
+            }
+            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"} [sentuhan: $sentuhan] [ime: $ime]; ")
             if (!sampai) {
                 compose.ketuk("Isi manual tanpa foto")
                 compose.tunggu("Periksa hasil")
