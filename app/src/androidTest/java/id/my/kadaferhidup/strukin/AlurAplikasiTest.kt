@@ -115,7 +115,12 @@ class AlurAplikasiTest {
         var titik = titikTengah(node)
         // Tombol yang tertutup keyboard: seperti pengguna, tutup keyboard dulu lalu cari lagi tombolnya.
         if (titik.second > batasBawahTerlihat()) {
-            perangkat.pressBack()
+            // Tutup keyboard tanpa tombol back (back juga menutup dialog yang sedang terbuka).
+            aktivitas?.onActivity {
+                androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView)
+                    .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+            }
+            Thread.sleep(500)
             perangkat.waitForIdle()
             waitForIdle()
             node.gulirJikaBisa()
