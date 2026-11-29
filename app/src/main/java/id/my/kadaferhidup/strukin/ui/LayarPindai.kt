@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -37,7 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,6 +139,8 @@ fun LayarPeriksa(vm: AppViewModel) {
     var teksWaktu by remember(vm.drafSesi) { mutableStateOf(d.waktu()?.format(Format.ISIAN) ?: "") }
     var teksTotal by remember(vm.drafSesi) { mutableStateOf(d.total()?.let { Format.angka(it) } ?: "") }
     var teksNama by remember(vm.drafSesi) { mutableStateOf(d.namaToko() ?: "") }
+    val tanggalSalah = runCatching { LocalDateTime.parse(teksWaktu, Format.ISIAN) }.isFailure
+    val fokus = LocalFocusManager.current
 
     Column(Modifier.fillMaxSize()) {
         Surface(color = Warna.Maroon, shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)) {
@@ -177,6 +182,7 @@ fun LayarPeriksa(vm: AppViewModel) {
                             },
                             label = { Text("Nama tempat, mis. Laundry Bersih atau ATM BSI") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -189,6 +195,12 @@ fun LayarPeriksa(vm: AppViewModel) {
                         },
                         label = { Text("Tanggal dan jam (dd-MM-yyyy HH:mm)") },
                         singleLine = true,
+                        // Tanggal yang belum lengkap atau salah tidak dipakai; beri tahu, jangan diam-diam.
+                        isError = teksWaktu.isNotEmpty() && tanggalSalah,
+                        supportingText = if (teksWaktu.isNotEmpty() && tanggalSalah) {
+                            { Text("Tulis seperti 21-11-2026 19:30") }
+                        } else null,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -199,7 +211,8 @@ fun LayarPeriksa(vm: AppViewModel) {
                         },
                         label = { Text("Total tertulis di struk") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { fokus.clearFocus() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

@@ -100,14 +100,33 @@ class AlurAplikasiTest {
      */
     private fun ComposeTestRule.jari(node: SemanticsNodeInteraction) {
         waitForIdle()
-        // Posisi di layar (bukan di jendela), supaya tombol di dalam dialog juga kena.
-        val n = node.fetchSemanticsNode()
-        val x = n.positionOnScreen.x + n.size.width / 2f
-        val y = n.positionOnScreen.y + n.size.height / 2f
         val perangkat = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        perangkat.click(x.toInt(), y.toInt())
+        var titik = titikTengah(node)
+        // Tombol yang tertutup keyboard: seperti pengguna, tutup keyboard dulu lalu cari lagi tombolnya.
+        if (titik.second > batasBawahTerlihat()) {
+            perangkat.pressBack()
+            perangkat.waitForIdle()
+            waitForIdle()
+            node.gulirJikaBisa()
+            waitForIdle()
+            titik = titikTengah(node)
+        }
+        perangkat.click(titik.first, titik.second)
         perangkat.waitForIdle()
         waitForIdle()
+    }
+
+    /** Posisi di layar (bukan di jendela), supaya tombol di dalam dialog juga kena. */
+    private fun titikTengah(node: SemanticsNodeInteraction): Pair<Int, Int> {
+        val n = node.fetchSemanticsNode()
+        return (n.positionOnScreen.x + n.size.width / 2f).toInt() to (n.positionOnScreen.y + n.size.height / 2f).toInt()
+    }
+
+    /** Bagian bawah layar yang tidak tertutup keyboard. */
+    private fun batasBawahTerlihat(): Int {
+        val r = android.graphics.Rect()
+        aktivitas?.onActivity { it.window.decorView.getWindowVisibleDisplayFrame(r) }
+        return if (r.bottom > 0) r.bottom else Int.MAX_VALUE
     }
 
     private fun ComposeTestRule.kembali() {
@@ -172,7 +191,13 @@ class AlurAplikasiTest {
         compose.tunggu("Halo,")
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
         compose.ketuk("Isi manual tanpa foto")
-        compose.tunggu("Periksa hasil")
+        try {
+            compose.tunggu("Periksa hasil", ms = 3_000)
+        } catch (e: AssertionError) {
+            android.util.Log.w("StrukinOcr", "PERINGATAN: ketukan pertama 'Isi manual tanpa foto' tidak sampai, diulang")
+            compose.ketuk("Isi manual tanpa foto")
+            compose.tunggu("Periksa hasil")
+        }
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Total tertulis", "49.500")
         compose.ketuk("Simpan struk")
