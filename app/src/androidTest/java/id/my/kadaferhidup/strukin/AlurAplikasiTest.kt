@@ -1,6 +1,9 @@
 package id.my.kadaferhidup.strukin
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -47,8 +50,25 @@ class AlurAplikasiTest {
         aktivitas?.close()
     }
 
+    /** Isi layar saat ini, supaya tes yang gagal langsung menunjukkan apa yang sebenarnya tampil. */
+    private fun ComposeTestRule.isiLayar(): String = try {
+        onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") { i ->
+            onAllNodes(isRoot())[i].printToString(maxDepth = Int.MAX_VALUE)
+        }
+    } catch (e: Throwable) {
+        "(layar tidak bisa dibaca: $e)"
+    }
+
+    private fun ComposeTestRule.tungguSampai(apa: String, ms: Long = 15_000, syarat: () -> Boolean) {
+        try {
+            waitUntil(ms, syarat)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Tidak muncul dalam ${ms / 1000} detik: $apa\n--- Layar ---\n${isiLayar()}", e)
+        }
+    }
+
     private fun ComposeTestRule.tunggu(teks: String, substring: Boolean = false, ms: Long = 15_000) {
-        waitUntil(ms) { onAllNodesWithText(teks, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        tungguSampai("teks '$teks'", ms) { onAllNodesWithText(teks, substring = substring).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun ComposeTestRule.teks(teks: String, substring: Boolean = false): SemanticsNodeInteraction =
@@ -75,7 +95,7 @@ class AlurAplikasiTest {
     }
 
     private fun ComposeTestRule.isi(label: String, nilai: String) {
-        waitUntil(15_000) {
+        tungguSampai("kolom isian '$label'") {
             onAllNodes(hasSetTextAction() and hasText(label, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         val n = onAllNodes(hasSetTextAction() and hasText(label, substring = true)).onFirst()
