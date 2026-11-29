@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,6 +81,14 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
         }
 
         val layar = vm.layar ?: Layar.Beranda
+        // Pindah layar menutup keyboard: tanpa ini keyboard dari kolom isian sebelumnya tetap terbuka
+        // dan menutupi tombol di layar berikutnya (misalnya "Isi manual tanpa foto").
+        val fokus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(layar) {
+            fokus.clearFocus(force = true)
+            keyboard?.hide()
+        }
         val pakaiNavigasi = layar is Layar.Beranda || layar is Layar.Riwayat ||
             layar is Layar.Statistik || layar is Layar.Lainnya
 
