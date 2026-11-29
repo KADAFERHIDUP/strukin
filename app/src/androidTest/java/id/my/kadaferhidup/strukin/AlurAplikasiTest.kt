@@ -87,6 +87,10 @@ class AlurAplikasiTest {
 
     private fun ComposeTestRule.ketuk(teks: String, substring: Boolean = false) {
         tunggu(teks, substring)
+        waitForIdle()
+        // Jeda sebesar reaksi manusia: ketukan yang disuntik di frame yang sama dengan pergantian layar
+        // tidak mencerminkan pemakaian nyata.
+        Thread.sleep(400)
         teks(teks, substring).gulirJikaBisa().performClick()
         waitForIdle()
     }
