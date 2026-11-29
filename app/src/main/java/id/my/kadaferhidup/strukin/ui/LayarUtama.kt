@@ -65,6 +65,7 @@ private val WARNA_KATEGORI: List<Color>
 @Composable
 fun LayarPembuka(vm: AppViewModel) {
     var nama by remember { mutableStateOf("") }
+    val fokus = androidx.compose.ui.platform.LocalFocusManager.current
     // Bisa digulir dan naik di atas keyboard: di HP layar kecil tombol Mulai tidak boleh terjepit.
     Column(
         Modifier.fillMaxSize().background(Warna.Hitam).imePadding()
@@ -102,9 +103,9 @@ fun LayarPembuka(vm: AppViewModel) {
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Done,
             ),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { vm.selesaiPembuka(nama) }),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { fokus.clearFocus(); vm.selesaiPembuka(nama) }),
         )
-        TombolUtama("Mulai", { vm.selesaiPembuka(nama) }, Modifier.fillMaxWidth())
+        TombolUtama("Mulai", { fokus.clearFocus(); vm.selesaiPembuka(nama) }, Modifier.fillMaxWidth())
         Text("Tanpa akun dan tanpa internet. Semua data tersimpan di HP-mu.", color = Warna.AbuMuda, fontSize = 11.sp)
     }
 }

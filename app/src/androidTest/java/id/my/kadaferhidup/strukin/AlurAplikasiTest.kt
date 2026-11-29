@@ -2,6 +2,7 @@ package id.my.kadaferhidup.strukin
 
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasSetTextAction
@@ -115,11 +116,9 @@ class AlurAplikasiTest {
         var titik = titikTengah(node)
         // Tombol yang tertutup keyboard: seperti pengguna, tutup keyboard dulu lalu cari lagi tombolnya.
         if (titik.second > batasBawahTerlihat()) {
-            // Tutup keyboard tanpa tombol back (back juga menutup dialog yang sedang terbuka).
-            aktivitas?.onActivity {
-                androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView)
-                    .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
-            }
+            // Seperti pengguna: tombol back menutup keyboard. Tidak dipakai saat dialog terbuka, karena
+            // di sana back bisa ikut menutup dialognya (dialog sendiri naik di atas keyboard).
+            if (onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()) perangkat.pressBack()
             Thread.sleep(500)
             perangkat.waitForIdle()
             waitForIdle()

@@ -267,7 +267,7 @@ fun LayarPeriksa(vm: AppViewModel) {
                 d.items().forEachIndexed { i, item ->
                     if (i > 0) Garis()
                     Row(
-                        Modifier.fillMaxWidth().clickable { editIndex = i }.padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().clickable { fokus.clearFocus(); editIndex = i }.padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -288,7 +288,7 @@ fun LayarPeriksa(vm: AppViewModel) {
                     }
                 }
                 Garis()
-                TextButton(onClick = { editIndex = -1 }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { fokus.clearFocus(); editIndex = -1 }, modifier = Modifier.fillMaxWidth()) {
                     Text("Tambah barang", color = Warna.MaroonTeks)
                 }
             }
@@ -299,7 +299,7 @@ fun LayarPeriksa(vm: AppViewModel) {
                     TombolGaris(if (vm.tumpukan.getOrNull(vm.tumpukan.size - 2) is Layar.Pindai) "Foto ulang" else "Batal",
                         { vm.kembali() }, Modifier.weight(1f))
                 }
-                TombolUtama("Simpan struk", { vm.simpanDraf() }, Modifier.weight(1f))
+                TombolUtama("Simpan struk", { fokus.clearFocus(); vm.simpanDraf() }, Modifier.weight(1f))
             }
             Jarak(12)
         }
