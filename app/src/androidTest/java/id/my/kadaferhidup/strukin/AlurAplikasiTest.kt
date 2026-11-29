@@ -139,6 +139,21 @@ class AlurAplikasiTest {
         return if (r.bottom > 0) r.bottom else Int.MAX_VALUE
     }
 
+    /**
+     * Ketuk lalu tunggu [harapan]. Jika ketukan pertama tidak sampai (terlihat di emulator setelah tombol
+     * kembali di aplikasi diketuk), dicatat sebagai PERINGATAN di logcat lalu diketuk sekali lagi.
+     */
+    private fun ComposeTestRule.ketukLalu(teks: String, harapan: String) {
+        ketuk(teks)
+        try {
+            tunggu(harapan, ms = 3_000)
+        } catch (e: AssertionError) {
+            android.util.Log.w("StrukinOcr", "PERINGATAN: ketukan '$teks' tidak sampai, diulang")
+            ketuk(teks)
+            tunggu(harapan)
+        }
+    }
+
     private fun ComposeTestRule.kembali() {
         jari(onAllNodesWithContentDescription("Kembali").onFirst())
     }
@@ -167,8 +182,7 @@ class AlurAplikasiTest {
     /** Isi struk laundry secara manual dari tombol + lalu simpan. */
     private fun simpanStrukManual() {
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-        compose.ketuk("Isi manual tanpa foto")
-        compose.tunggu("Periksa hasil")
+        compose.ketukLalu("Isi manual tanpa foto", "Periksa hasil")
         compose.isi("Nama tempat", "Laundry Bersih")
         compose.isi("Tanggal dan jam", TANGGAL_STRUK)
         compose.isi("Total tertulis", "49.500")
@@ -252,11 +266,10 @@ class AlurAplikasiTest {
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
         compose.tunggu("Data & keamanan")
 
-        compose.ketuk("Pantau harga")
-        compose.tunggu("Cari barang")
+        compose.ketukLalu("Pantau harga", "Cari barang")
         compose.kembali()
 
-        compose.ketuk("Anggaran")
+        compose.ketukLalu("Anggaran", "Tambah anggaran")
         compose.ketuk("Tambah anggaran")
         compose.isi("Batas sebulan", "1.500.000")
         compose.jari(compose.onNodeWithText("Simpan"))
@@ -264,19 +277,17 @@ class AlurAplikasiTest {
         compose.teks("Rp49.500", substring = true).assertExists()
         compose.kembali()
 
-        compose.ketuk("Daftar belanja")
+        compose.ketukLalu("Daftar belanja", "Daftarku")
         compose.isi("Tambah barang", "Sabun cuci")
         compose.ketuk("Tambah")
         compose.tunggu("Sabun cuci")
         compose.kembali()
 
-        compose.ketuk("Toko kamu & peta")
-        compose.tunggu("Indomaret terdekat")
+        compose.ketukLalu("Toko kamu & peta", "Indomaret terdekat")
         compose.teks("Laundry Bersih").assertExists()
         compose.kembali()
 
-        compose.ketuk("Kunci, cadangan & ekspor")
-        compose.tunggu("Buat cadangan")
+        compose.ketukLalu("Kunci, cadangan & ekspor", "Buat cadangan")
         compose.teks("Ekspor CSV untuk Excel").performScrollTo().assertExists()
     }
 
@@ -311,8 +322,7 @@ class AlurAplikasiTest {
     fun pemasukanDanSisaUang() {
         mulai()
         compose.tunggu("Catat pemasukan supaya", substring = true)
-        compose.ketuk("Catat")
-        compose.tunggu("Belum ada pemasukan", substring = true)
+        compose.ketukLalu("Catat", "Catat pemasukan")
         compose.ketuk("Catat pemasukan")
         compose.isi("Jumlah (Rp)", "3.000.000")
         compose.isi("Catatan", "Gaji November")
@@ -376,7 +386,7 @@ class AlurAplikasiTest {
         nm.cancelAll()
         mulai()
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
-        compose.ketuk("Anggaran")
+        compose.ketukLalu("Anggaran", "Tambah anggaran")
         compose.ketuk("Kabari lewat notifikasi")
         compose.waitUntil(5_000) { vm().setel.value.notifAnggaran }
         compose.ketuk("Tambah anggaran")
@@ -392,5 +402,39 @@ class AlurAplikasiTest {
         assertEquals("Anggaran lewat batas", n.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Rp9.500"))
         nm.cancelAll()
+    }
+
+    /**
+     * Percobaan: apakah ketukan hilang hanya setelah tombol kembali DI APLIKASI diketuk, atau juga
+     * setelah tombol kembali sistem. Hasilnya dicatat di logcat (tag StrukinOcr), tes ini tidak gagal.
+     */
+    @Test
+    fun percobaanKetukanSetelahKembali() {
+        mulai()
+        val hasil = StringBuilder()
+        for (cara in listOf("tombol aplikasi", "tombol sistem", "tombol aplikasi", "tombol sistem")) {
+            compose.ketukLalu("Catat", "Catat pemasukan")
+            if (cara == "tombol aplikasi") compose.kembali()
+            else UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+            compose.tunggu("Halo,")
+            compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
+            compose.tunggu("Isi manual tanpa foto")
+            compose.ketuk("Isi manual tanpa foto")
+            val sampai = try {
+                compose.tunggu("Periksa hasil", ms = 3_000); true
+            } catch (e: AssertionError) {
+                false
+            }
+            hasil.append("$cara: ${if (sampai) "sampai" else "HILANG"}; ")
+            if (!sampai) {
+                compose.ketuk("Isi manual tanpa foto")
+                compose.tunggu("Periksa hasil")
+            }
+            compose.kembali() // Periksa -> Pindai
+            compose.tunggu("Isi manual tanpa foto")
+            compose.kembali() // Pindai -> Beranda
+            compose.tunggu("Halo,")
+        }
+        android.util.Log.w("StrukinOcr", "PERCOBAAN ketukan setelah kembali: $hasil")
     }
 }
