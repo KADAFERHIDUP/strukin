@@ -45,6 +45,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -180,6 +183,19 @@ private fun DialogJam(awal: LocalTime, onBatal: () -> Unit, onPilih: (LocalTime)
 }
 
 // ---------------- Grafik ----------------
+
+/** Ikon tiga batang untuk tab Statistik (tidak ada di kumpulan ikon bawaan Compose). */
+val IkonGrafik: ImageVector = ImageVector.Builder("Grafik", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.Black)) {
+        for ((x, atas) in listOf(4f to 12f, 10f to 5f, 16f to 9f)) {
+            moveTo(x, atas)
+            horizontalLineToRelative(4f)
+            verticalLineTo(20f)
+            horizontalLineToRelative(-4f)
+            close()
+        }
+    }
+}.build()
 
 /**
  * Grafik batang pemasukan dan pengeluaran. Kotak angka di atasnya sekaligus sakelar: ketuk untuk

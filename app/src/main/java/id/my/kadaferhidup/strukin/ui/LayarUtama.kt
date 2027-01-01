@@ -547,17 +547,19 @@ fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>, masuk: List<Pema
             )
             TombolGeser("›", "Berikutnya", sampai < LocalDate.now()) { geser(1) }
         }
+        // Nilai saat penyusunan, bukan state: grafik digambar ulang sebelum datanya ikut berganti.
+        val mode = rentang
         GrafikArus(
             arus,
             label = { n ->
-                when (rentang) {
+                when (mode) {
                     0 -> "%02d.00–%02d.59".format(n, n)
-                    1 -> Format.hari(bulan.atDay(n))
-                    else -> Format.bulan(YearMonth.of(hari.year, n))
+                    1 -> Format.hari(dari.withDayOfMonth(n))
+                    else -> Format.bulan(YearMonth.of(dari.year, n))
                 }
             },
             sumbu = { n ->
-                when (rentang) {
+                when (mode) {
                     0 -> if (n % 6 == 0 || n == 23) "%02d".format(n) else null
                     1 -> if (n % 7 == 1) "$n" else null
                     else -> BULAN_HURUF[n - 1]

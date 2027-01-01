@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -186,7 +185,7 @@ private fun NavigasiBawah(vm: AppViewModel, layar: Layar) {
                 onClick = { vm.buka(Layar.Pindai) },
                 modifier = Modifier.size(58.dp).clip(CircleShape).background(Warna.Maroon),
             ) { Icon(Icons.Filled.Add, contentDescription = "Pindai struk", tint = Color.White) }
-            ItemNav("Statistik", Icons.Filled.Star, layar is Layar.Statistik) { vm.keTab(Layar.Statistik) }
+            ItemNav("Statistik", IkonGrafik, layar is Layar.Statistik) { vm.keTab(Layar.Statistik) }
             ItemNav("Lainnya", Icons.Filled.Menu, layar is Layar.Lainnya) { vm.keTab(Layar.Lainnya) }
         }
     }

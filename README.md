@@ -4,7 +4,7 @@ Aplikasi Android untuk mencatat pengeluaran dari **struk apa saja**: Alfamart, I
 laundry, SPBU, apotek, tagihan listrik/air, toko baju, sampai struk ATM. Foto struknya, lalu barang, harga,
 potongan, pajak, dan total masuk sendiri ke catatan.
 
-> Status: **versi 0.3.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
+> Status: **versi 0.4.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
 > GitHub Actions membangun APK lalu menjalankannya di emulator Android 14 dan Android 11: OCR sungguhan pada foto struk asli,
 > penyimpanan data, dan alur layar utama. APK-nya bisa diunduh dari tab Actions.
 
@@ -39,7 +39,11 @@ Logika semua fitur ada di `struk-core` dan teruji; layarnya ada di modul `app`.
 | Notifikasi anggaran | Kabar saat anggaran terpakai 80% dan saat lewat batas, sekali per ambang (`Anggaran.ambangBaru`) |
 | Mode gelap | Ikuti HP, terang, atau gelap |
 | Periksa hasil | Tanda pada angka yang tidak konsisten dan selisih terhadap total struk |
-| Riwayat & statistik | Belanja per bulan, per toko, per kategori (`RingkasanBulan`) |
+| Sakelar pengeluaran/pemasukan | Di Beranda dan Riwayat, satu ketukan |
+| Grafik arus uang | Pemasukan dan pengeluaran per jam, per tanggal, atau per bulan (`ArusUang`) |
+| Riwayat | Dikelompokkan per tanggal; saringan per jenis tempat: minimarket, makan, bensin, laundry & jasa, apotek, tagihan, ATM & bank (`JenisTempat`) |
+| Tanggal & jam | Dipilih dari kalender dan jam, juga untuk pemasukan |
+| Statistik | Per hari, bulan, atau tahun: per jenis tempat dan kategori (`RingkasanBulan`) |
 | Pantau harga | Riwayat harga tiap barang dan toko yang terakhir paling murah (`PantauHarga`) |
 | Anggaran | Batas per kategori atau total, peringatan di 80% dan saat lewat (`Anggaran`) |
 | Total hemat | Jumlah potongan HEMAT/DISKON per bulan |
@@ -50,7 +54,7 @@ Logika semua fitur ada di `struk-core` dan teruji; layarnya ada di modul `app`.
 | Patungan | Bagi satu struk ke beberapa orang, pas sampai rupiah terakhir (`Patungan`) |
 | Ekspor | CSV untuk Excel/Sheets, aman dari formula injection (`EksporCsv`) |
 | Cadangan | File terenkripsi AES-256-GCM dengan sandi pengguna, termasuk pemasukan (`Cadangan`) |
-| Toko kamu | Toko yang pernah dikunjungi + tautan ke aplikasi peta (`TokoKamu`) |
+| Toko kamu | Toko yang pernah dikunjungi + cari terdekat (SPBU, ATM, apotek, laundry, ...) di aplikasi peta (`TokoKamu`) |
 | Widget | Belanja bulan ini, sisa anggaran, tombol pindai |
 
 ## Keamanan dan privasi
@@ -100,7 +104,7 @@ Atau build sendiri di Android Studio: buka folder repo, tunggu Gradle selesai, l
 ### Izin yang dipakai
 
 Satu-satunya izin yang ditanyakan adalah **notifikasi** (Android 13+), dan itu pun hanya saat pengguna
-menyalakan "Kabari lewat notifikasi" di halaman Anggaran. Di layar kunci, notifikasi hanya bertuliskan
+menyalakan "Notifikasi" di halaman Anggaran. Di layar kunci, notifikasi hanya bertuliskan
 "Kabar anggaran"; nominalnya baru terlihat setelah HP dibuka.
 
 Kamera dibuka lewat aplikasi kamera bawaan HP, foto dipilih lewat pemilih foto Android, dan laporan PDF
@@ -124,11 +128,11 @@ CI menolak build jika APK tiba-tiba meminta izin internet, lokasi, kamera, atau 
 ## Menjalankan tes
 
 ```bash
-./gradlew :struk-core:test                 # 64 tes logika, tanpa Android
+./gradlew :struk-core:test                 # 69 tes logika, tanpa Android
 ./gradlew :app:connectedDebugAndroidTest   # di HP atau emulator yang tersambung
 ```
 
-`struk-core` punya 64 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
+`struk-core` punya 69 tes, termasuk 4 struk Alfamart asli (Batuphat, November 2026) dan 9 jenis struk lain
 (ATM BSI, transfer BRI, laundry, SPBU, rumah makan dengan PB1, apotek, token PLN, toko baju, warung).
 `OcrNyataTest` memakai teks persis keluaran ML Kit dari foto struk asli, lengkap dengan salah bacanya
 (qty hilang, `33OML`, bulan `||`), supaya pembaca tahan terhadap OCR sungguhan.
@@ -140,7 +144,8 @@ Tes di HP/emulator (`app/src/androidTest`):
 - `LaporanPdfTest`: laporan benar-benar menjadi PDF yang bisa dibuka, dan berpindah halaman saat struknya banyak.
 - `AlurAplikasiTest`: pembuka, isi manual, simpan, deteksi struk dobel, struk kosong ditolak, semua tab dan
   menu Lainnya, pembuatan PIN (PIN lemah ditolak), pemasukan dan sisa uang, mode gelap, pindai dua foto
-  sekaligus, dan notifikasi saat anggaran lewat batas.
+  sekaligus, notifikasi saat anggaran lewat batas, pemilih tanggal dan jam, serta cuplikan semua layar
+  utama berisi data contoh (artefak `cuplikan/` di CI).
 
 Struk tes ada di `struk-core/src/test/resources/struk/`. File `alfamart-asli-*` diketik ulang dari struk asli
 (nama kasir disamarkan); sisanya struk buatan yang meniru tata letak Indomaret dan Alfamart.
