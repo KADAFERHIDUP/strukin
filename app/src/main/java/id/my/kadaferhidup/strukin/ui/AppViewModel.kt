@@ -48,7 +48,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.concurrent.Executors
@@ -137,7 +136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _setel.value = p
             terkunci = p.pinAktif
             if (gudang.adaBerkasRusak) {
-                pesan = "Sebagian catatan lama tidak bisa dibaca dan sudah diamankan. Pulihkan dari file cadangan jika ada."
+                pesan = "Sebagian catatan rusak. Pulihkan dari cadangan."
             }
             tumpukan.add(if (p.sudahMulai) Layar.Beranda else Layar.Pembuka)
             siap = true
@@ -206,10 +205,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 terkunci = false
                 hasil(null)
             } else if (penjaga.terkunci()) {
-                hasil("Terlalu banyak salah. Coba lagi dalam ${penjaga.sisaJeda().seconds} detik.")
+                hasil("Coba lagi ${penjaga.sisaJeda().seconds} detik")
             } else {
                 val sisa = KunciPin.GAGAL_SEBELUM_JEDA - penjaga.gagal()
-                hasil(if (sisa > 0) "PIN salah. $sisa kali lagi sebelum dikunci sementara." else "PIN salah.")
+                hasil(if (sisa > 0) "PIN salah, sisa $sisa kali" else "PIN salah")
             }
         }
     }
@@ -261,7 +260,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 drafSesi++
                 buka(Layar.Periksa)
             } catch (e: Exception) {
-                pesan = "Foto tidak bisa dibaca. Coba foto ulang dengan cahaya lebih terang."
+                pesan = "Foto tidak terbaca. Coba lagi."
             } finally {
                 sibuk = null
             }
@@ -290,7 +289,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             antreanTersimpan = 0
             antreanDilewati = uris.size - berkas.size
             sibuk = null
-            if (uris.size > MAKS_ANTREAN) pesan = "Paling banyak $MAKS_ANTREAN foto sekaligus; sisanya tidak diambil."
+            if (uris.size > MAKS_ANTREAN) pesan = "Maksimal $MAKS_ANTREAN foto"
             lanjutAntrean()
         }
     }
@@ -302,7 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         antreanKe++
-        sibuk = "Membaca struk $antreanKe dari $antreanTotal…"
+        sibuk = "Membaca $antreanKe/$antreanTotal…"
         viewModelScope.launch {
             val hasil = runCatching {
                 terapkanKategoriPilihan(pembaca.baca(Ocr.bacaTeks(getApplication<Application>(), Uri.fromFile(f))))
@@ -317,7 +316,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure {
                 f.delete()
                 antreanDilewati++
-                pesan = "Foto ke-$antreanKe tidak terbaca, dilewati."
+                pesan = "Foto $antreanKe tidak terbaca"
                 lanjutAntrean()
             }
         }
@@ -354,9 +353,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (tersimpan > 0) keTab(Layar.Riwayat)
         pesan = when {
-            tersimpan == 0 -> "Tidak ada struk yang disimpan."
-            dilewati == 0 -> "$tersimpan struk tersimpan."
-            else -> "$tersimpan struk tersimpan, $dilewati dilewati."
+            tersimpan == 0 -> "Tidak ada yang disimpan"
+            dilewati == 0 -> "$tersimpan struk tersimpan"
+            else -> "$tersimpan struk tersimpan, $dilewati dilewati"
         }
     }
 
@@ -405,11 +404,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun simpanDraf(paksa: Boolean = false) {
         val d = (draf ?: return).denganBarangPengganti()
         if (d.items().isEmpty() && (d.total() ?: 0L) <= 0L) {
-            pesan = "Isi total struk atau tambahkan barang dulu."
+            pesan = "Isi total atau barang dulu"
             return
         }
         if (d.waktu() == null) {
-            pesan = "Isi tanggal struk dulu, supaya masuk ke bulan yang benar."
+            pesan = "Pilih tanggal dulu"
             return
         }
         val semua = _struk.value
@@ -479,7 +478,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _struk.value = baru
             StrukinWidget.perbarui(getApplication<Application>())
             kembali()
-            pesan = "Struk dihapus."
+            pesan = "Struk dihapus"
         }
     }
 
@@ -497,10 +496,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val bulan = YearMonth.from(s.waktu() ?: LocalDateTime.now())
         val lewat = Anggaran.semuaStatus(_setel.value.anggaran, semua, bulan)
             .filter { it.level() != Anggaran.Level.AMAN }
-        if (lewat.isEmpty()) return "Struk tersimpan."
+        if (lewat.isEmpty()) return "Struk tersimpan"
         val a = lewat.first()
-        return if (a.level() == Anggaran.Level.LEWAT) "Tersimpan. Anggaran ${a.label()} sudah lewat batas."
-        else "Tersimpan. Anggaran ${a.label()} terpakai ${a.persen()}%."
+        return if (a.level() == Anggaran.Level.LEWAT) "Tersimpan · ${a.label()} lewat batas"
+        else "Tersimpan · ${a.label()} ${a.persen()}%"
     }
 
     private fun terapkanKategoriPilihan(s: Struk): Struk {
@@ -614,15 +613,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- Pemasukan ----------------
 
     /** @return pesan galat untuk pengguna, atau null jika tersimpan. */
-    fun tambahPemasukan(tanggal: LocalDate, jumlah: Long, sumber: SumberPemasukan, catatan: String): String? {
+    fun tambahPemasukan(waktu: LocalDateTime, jumlah: Long, sumber: SumberPemasukan, catatan: String): String? {
         val semua = _pemasukan.value
         val p = runCatching {
-            Pemasukan((semua.maxOfOrNull { it.id() } ?: 0L) + 1, tanggal, jumlah, sumber, catatan)
+            Pemasukan((semua.maxOfOrNull { it.id() } ?: 0L) + 1, waktu.toLocalDate(), jumlah, sumber, catatan, waktu.toLocalTime())
         }.getOrElse { return it.message }
         val baru = semua + p
         _pemasukan.value = baru
         viewModelScope.launch(penulis) { gudang.simpanPemasukan(baru) }
-        pesan = "Pemasukan ${Rupiah.format(jumlah)} tercatat."
+        pesan = "Pemasukan tersimpan"
         return null
     }
 
@@ -630,7 +629,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val baru = _pemasukan.value.filter { it.id() != id }
         _pemasukan.value = baru
         viewModelScope.launch(penulis) { gudang.simpanPemasukan(baru) }
-        pesan = "Pemasukan dihapus."
+        pesan = "Pemasukan dihapus"
     }
 
     // ---------------- Laporan PDF ----------------
@@ -647,9 +646,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         LaporanPdf.tulis(l, _setel.value.nama, requireNotNull(it))
                     }
                 }
-                pesan = "Laporan ${Format.bulan(bulan)} tersimpan."
+                pesan = "Laporan tersimpan"
             } catch (e: Exception) {
-                pesan = "Laporan gagal disimpan."
+                pesan = "Laporan gagal disimpan"
             } finally {
                 sibuk = null
             }
@@ -678,7 +677,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 simpanSetel(_setel.value.copy(cadanganTerakhir = System.currentTimeMillis()))
-                pesan = "Cadangan tersimpan. Ingat sandinya: tanpa sandi, file ini tidak bisa dibuka."
+                pesan = "Cadangan tersimpan. Jangan lupa sandinya."
             } catch (e: IllegalArgumentException) {
                 pesan = e.message
             } catch (e: Exception) {
@@ -722,7 +721,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     var idBerikut = (masuk.maxOfOrNull { it.id() } ?: 0L) + 1
                     for (m in PemasukanJson.daftarDariJson(arr)) {
                         if (masuk.any { it.samaIsi(m) }) continue
-                        masuk = masuk + Pemasukan(idBerikut++, m.tanggal(), m.jumlah(), m.sumber(), m.catatan())
+                        masuk = masuk + Pemasukan(idBerikut++, m.tanggal(), m.jumlah(), m.sumber(), m.catatan(), m.jam())
                         masukDitambah++
                     }
                 }
@@ -734,7 +733,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _pemasukan.value = masuk
                 StrukinWidget.perbarui(getApplication<Application>())
                 pesan = when {
-                    ditambah == 0 && masukDitambah == 0 -> "Semua isi cadangan sudah ada di HP ini."
+                    ditambah == 0 && masukDitambah == 0 -> "Isi cadangan sudah ada"
                     masukDitambah == 0 -> "$ditambah struk dipulihkan."
                     else -> "$ditambah struk dan $masukDitambah pemasukan dipulihkan."
                 }

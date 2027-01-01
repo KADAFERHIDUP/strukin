@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -36,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -57,6 +57,8 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
         val setel by vm.setel.collectAsStateWithLifecycle()
         val masuk by vm.pemasukan.collectAsStateWithLifecycle()
         val snack = remember { SnackbarHostState() }
+        // Saringan, sakelar, dan posisi gulir tiap tab diingat saat kembali dari layar detail.
+        val ingatan = rememberSaveableStateHolder()
 
         // Pesan milik layar tempat ia muncul. Begitu pengguna pindah layar, pesan ditutup: kalau tidak,
         // pesan di bagian bawah menutupi tombol layar berikutnya (misalnya "Isi manual tanpa foto") dan
@@ -111,10 +113,10 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (layar) {
                     Layar.Pembuka -> LayarPembuka(vm)
-                    Layar.Beranda -> LayarBeranda(vm, semua, setel, masuk)
-                    Layar.Riwayat -> LayarRiwayat(vm, semua)
-                    Layar.Statistik -> LayarStatistik(vm, semua)
-                    Layar.Lainnya -> LayarLainnya(vm, semua, setel)
+                    Layar.Beranda -> ingatan.SaveableStateProvider("Beranda") { LayarBeranda(vm, semua, setel, masuk) }
+                    Layar.Riwayat -> ingatan.SaveableStateProvider("Riwayat") { LayarRiwayat(vm, semua, masuk) }
+                    Layar.Statistik -> ingatan.SaveableStateProvider("Statistik") { LayarStatistik(vm, semua, masuk) }
+                    Layar.Lainnya -> ingatan.SaveableStateProvider("Lainnya") { LayarLainnya(vm, semua, setel) }
                     Layar.Pindai -> LayarPindai(vm)
                     Layar.Periksa -> LayarPeriksa(vm)
                     is Layar.Detail -> LayarDetail(vm, semua, layar.id)
@@ -151,11 +153,11 @@ fun StrukinApp(vm: AppViewModel, onKeluar: () -> Unit) {
             val s = lama.struk()
             AlertDialog(
                 onDismissRequest = { vm.dobel = null },
-                title = { Text("Struk ini sepertinya sudah tersimpan") },
+                title = { Text("Struk sudah ada") },
                 text = {
                     Text(
-                        "${s.namaTampil()}, ${s.waktu()?.let { Format.tanggalJam(it) } ?: "tanpa tanggal"}, " +
-                            "${Rupiah.format(s.totalDipakai())}. Simpan lagi akan membuat catatan ganda."
+                        listOfNotNull(s.namaTampil(), s.waktu()?.let { Format.tanggalJam(it) }, Rupiah.format(s.totalDipakai()))
+                            .joinToString(" · ")
                     )
                 },
                 confirmButton = { TextButton(onClick = { vm.simpanDraf(paksa = true) }) { Text("Tetap simpan") } },
@@ -183,7 +185,7 @@ private fun NavigasiBawah(vm: AppViewModel, layar: Layar) {
                 onClick = { vm.buka(Layar.Pindai) },
                 modifier = Modifier.size(58.dp).clip(CircleShape).background(Warna.Maroon),
             ) { Icon(Icons.Filled.Add, contentDescription = "Pindai struk", tint = Color.White) }
-            ItemNav("Statistik", Icons.Filled.Star, layar is Layar.Statistik) { vm.keTab(Layar.Statistik) }
+            ItemNav("Statistik", IkonGrafik, layar is Layar.Statistik) { vm.keTab(Layar.Statistik) }
             ItemNav("Lainnya", Icons.Filled.Menu, layar is Layar.Lainnya) { vm.keTab(Layar.Lainnya) }
         }
     }

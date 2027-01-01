@@ -1,5 +1,6 @@
 package id.my.kadaferhidup.strukin.core;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Objects;
@@ -22,5 +23,14 @@ public record CatatanStruk(long id, Struk struk) {
 
     public boolean diBulan(YearMonth bulan) {
         return struk.waktu() != null && YearMonth.from(struk.waktu()).equals(bulan);
+    }
+
+    /** Waktu struk di antara dua tanggal, keduanya ikut dihitung. */
+    public boolean diRentang(LocalDate dari, LocalDate sampai) {
+        if (struk.waktu() == null) {
+            return false;
+        }
+        LocalDate t = struk.waktu().toLocalDate();
+        return !t.isBefore(dari) && !t.isAfter(sampai);
     }
 }

@@ -158,7 +158,7 @@ class PembacaStrukTest {
     void tanggalTidakValidDiabaikan() {
         Struk s = pembaca.baca("ALFAMART\n31-02-2026 10:00\nTEH 1 3,000 3,000\nTOTAL 3,000");
         assertNull(s.waktu());
-        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("Tanggal transaksi tidak terbaca")));
+        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("Tanggal belum terbaca")));
     }
 
     @Test

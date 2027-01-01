@@ -91,13 +91,13 @@ public final class PembacaStruk {
     public Struk baca(String teks) {
         List<String> peringatan = new ArrayList<>();
         if (teks == null || teks.trim().isEmpty()) {
-            peringatan.add("Tidak ada teks yang terbaca dari foto. Coba foto ulang dengan cahaya lebih terang.");
+            peringatan.add("Foto tidak terbaca. Coba foto ulang.");
             return new Struk(Toko.TIDAK_DIKENAL, null, null, null, null, Collections.<ItemStruk>emptyList(), 0, null,
                     null, null, null, null, null, peringatan);
         }
         if (teks.length() > MAKS_KARAKTER) {
             teks = teks.substring(0, MAKS_KARAKTER);
-            peringatan.add("Teks struk terlalu panjang; hanya bagian awal yang dibaca.");
+            peringatan.add("Struk terlalu panjang, sebagian tidak dibaca.");
         }
         List<String> baris = new ArrayList<>();
         for (String b : teks.split("\\R")) {
@@ -106,7 +106,7 @@ public final class PembacaStruk {
                 baris.add(r);
             }
             if (baris.size() >= MAKS_BARIS) {
-                peringatan.add("Struk terlalu banyak baris; sisanya diabaikan.");
+                peringatan.add("Struk terlalu panjang, sebagian tidak dibaca.");
                 break;
             }
         }
@@ -337,18 +337,18 @@ public final class PembacaStruk {
         }
 
         if (toko == Toko.TIDAK_DIKENAL && namaToko == null) {
-            peringatan.add("Nama tempat tidak terbaca. Isi nama tokonya secara manual.");
+            peringatan.add("Nama tempat belum terbaca.");
         }
         if (waktu == null) {
-            peringatan.add("Tanggal transaksi tidak terbaca. Isi tanggalnya secara manual.");
+            peringatan.add("Tanggal belum terbaca.");
         } else if (!jamTerbaca) {
-            peringatan.add("Jam transaksi tidak terbaca.");
+            peringatan.add("Jam belum terbaca.");
         }
         if (items.isEmpty()) {
-            peringatan.add("Tidak ada barang yang terbaca. Foto ulang atau tambahkan barang secara manual.");
+            peringatan.add("Barang belum terbaca.");
         }
         if (disederhanakan && jenis == Jenis.UMUM) {
-            peringatan.add("Rincian barang tidak terbaca; struk dicatat sebagai satu pengeluaran.");
+            peringatan.add("Hanya total yang terbaca.");
         }
         long perluCek = 0;
         for (ItemStruk i : items) {
@@ -357,14 +357,14 @@ public final class PembacaStruk {
             }
         }
         if (perluCek > 0) {
-            peringatan.add(perluCek + " barang angkanya tidak konsisten dan perlu dicek.");
+            peringatan.add(perluCek + " barang perlu dicek.");
         }
 
         Struk hasil = new Struk(toko, cabang, namaToko, alamat, waktu, items, potonganLain, total, tunai, kembali,
                 metode, jumlahItemTertulis, poin, peringatan);
         List<String> akhir = new ArrayList<>(peringatan);
         if (total == null && !items.isEmpty()) {
-            akhir.add("Total tidak terbaca; dipakai hasil hitung " + Rupiah.format(hasil.jumlahHitung()) + ".");
+            akhir.add("Total tidak terbaca, dihitung dari barang.");
         } else if (total != null && !items.isEmpty() && !hasil.cocok()) {
             akhir.add("Jumlah barang " + Rupiah.format(hasil.jumlahHitung()) + " beda "
                     + Rupiah.format(Math.abs(total - hasil.jumlahHitung())) + " dari total struk "
@@ -382,8 +382,8 @@ public final class PembacaStruk {
         }
         if (total != null && tunai != null && kembali != null && tunai - total != kembali) {
             akhir.add(totalDariKotor
-                    ? "Total dihitung dari Total Item, tetapi tidak cocok dengan tunai dan kembalian. Cek totalnya."
-                    : "Tunai dikurangi total tidak sama dengan kembalian. Cek angka pembayaran.");
+                    ? "Total Item tidak cocok dengan kembalian."
+                    : "Tunai dan kembalian tidak cocok.");
         }
         return new Struk(toko, cabang, namaToko, alamat, waktu, items, potonganLain, total, tunai, kembali, metode,
                 jumlahItemTertulis, poin, akhir);
@@ -429,12 +429,12 @@ public final class PembacaStruk {
         }
         Long total = items.isEmpty() ? null : (jumlah == null ? 0 : jumlah) + biaya;
         if (jumlah == null) {
-            peringatan.add("Jumlah uang tidak terbaca. Isi jumlahnya secara manual.");
+            peringatan.add("Jumlah uang belum terbaca.");
         }
         if (waktu == null) {
-            peringatan.add("Tanggal transaksi tidak terbaca. Isi tanggalnya secara manual.");
+            peringatan.add("Tanggal belum terbaca.");
         } else if (!jamTerbaca) {
-            peringatan.add("Jam transaksi tidak terbaca.");
+            peringatan.add("Jam belum terbaca.");
         }
         return new Struk(Toko.TIDAK_DIKENAL, null, namaToko, alamat, waktu, items, 0, total, null, null, null,
                 null, null, peringatan);

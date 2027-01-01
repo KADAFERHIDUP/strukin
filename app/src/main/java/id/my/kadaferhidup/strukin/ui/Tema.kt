@@ -64,6 +64,8 @@ data class Palet(
     val lambangHitam: Color,
     val chip: Color,
     val pil: Color,
+    val masuk: Color,
+    val keluar: Color,
 )
 
 val PaletTerang = Palet(
@@ -72,6 +74,7 @@ val PaletTerang = Palet(
     maroonTeks = Color(0xFF7A1016), sorot = Color(0xFFF9DCE0), sorotTeks = Color(0xFF5A0B10),
     hijau = Color(0xFF1E5B2E), hijauMuda = Color(0xFFEAF3EC), lambangHitam = Color(0xFF141414),
     chip = Color(0xFFE9E4E2), pil = Color(0xFF141414),
+    masuk = Color(0xFF2E8B57), keluar = Color(0xFF7A1016),
 )
 
 /** Gelap hangat (bukan abu kebiruan), senada dengan maroon. Teks maroon dicerahkan supaya terbaca. */
@@ -81,6 +84,7 @@ val PaletGelap = Palet(
     maroonTeks = Color(0xFFF0939B), sorot = Color(0xFF3E1A1E), sorotTeks = Color(0xFFF6C3C8),
     hijau = Color(0xFF9AD4A8), hijauMuda = Color(0xFF1B2E20), lambangHitam = Color(0xFF3D3636),
     chip = Color(0xFF2E2828), pil = Color(0xFF7A1016),
+    masuk = Color(0xFF4FAF73), keluar = Color(0xFFD9606B),
 )
 
 val LocalPalet = staticCompositionLocalOf { PaletTerang }
@@ -110,6 +114,9 @@ object Warna {
     val HijauMuda: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.hijauMuda
     val LambangHitam: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.lambangHitam
     val Chip: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.chip
+    /** Warna grafik: hijau untuk pemasukan, maroon untuk pengeluaran; beda terang supaya terbaca buta warna. */
+    val Masuk: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.masuk
+    val Keluar: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.keluar
     val Pil: Color @Composable @ReadOnlyComposable get() = LocalPalet.current.pil
 }
 
@@ -140,6 +147,7 @@ fun TemaStrukin(gelap: Boolean = false, isi: @Composable () -> Unit) {
     } else {
         lightColorScheme(
             primary = Warna.Maroon, onPrimary = Color.White,
+            primaryContainer = p.sorot, onPrimaryContainer = p.sorotTeks,
             secondary = Warna.Hitam, onSecondary = Color.White,
             secondaryContainer = p.sorot, onSecondaryContainer = p.sorotTeks,
             background = p.latar, onBackground = p.teks,
@@ -251,6 +259,12 @@ fun BarisMenu(judul: String, keterangan: String? = null, garisAtas: Boolean = fa
             if (keterangan != null) Text(keterangan, fontSize = 12.sp, color = Warna.Abu)
         }
     }
+}
+
+/** Keterangan singkat saat daftar masih kosong. */
+@Composable
+fun Kosong(teks: String) {
+    Text(teks, fontSize = 13.sp, color = Warna.Abu, modifier = Modifier.padding(vertical = 12.dp))
 }
 
 @Composable

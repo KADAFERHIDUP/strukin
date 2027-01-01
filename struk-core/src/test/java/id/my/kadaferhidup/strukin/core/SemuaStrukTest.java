@@ -150,7 +150,7 @@ class SemuaStrukTest {
         assertEquals("Belanja di Warung Nasi Bu Ani", s.items().get(0).nama());
         assertEquals(23_000L, s.total());
         assertTrue(s.cocok());
-        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("satu pengeluaran")));
+        assertTrue(s.peringatan().stream().anyMatch(p -> p.contains("Hanya total")));
     }
 
     @Test

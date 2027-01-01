@@ -5,6 +5,7 @@ import id.my.kadaferhidup.strukin.core.SumberPemasukan
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Pemasukan ↔ JSON untuk penyimpanan di HP dan file cadangan. */
 object PemasukanJson {
@@ -14,6 +15,7 @@ object PemasukanJson {
         .put("jumlah", p.jumlah())
         .put("sumber", p.sumber().name)
         .put("catatan", p.catatan())
+        .apply { p.jam()?.let { put("jam", it.toString()) } }
 
     fun dariJson(o: JSONObject): Pemasukan = Pemasukan(
         o.getLong("id"),
@@ -21,6 +23,8 @@ object PemasukanJson {
         o.getLong("jumlah"),
         runCatching { SumberPemasukan.valueOf(o.getString("sumber")) }.getOrDefault(SumberPemasukan.LAINNYA),
         o.optString("catatan"),
+        // Catatan dari versi 0.3 belum punya jam.
+        o.optString("jam").takeIf { it.isNotEmpty() }?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
     )
 
     fun daftarKeJson(semua: List<Pemasukan>): JSONArray = JSONArray().apply { semua.forEach { put(keJson(it)) } }

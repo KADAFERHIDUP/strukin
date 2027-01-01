@@ -11,6 +11,7 @@ import id.my.kadaferhidup.strukin.core.Pemasukan
 import id.my.kadaferhidup.strukin.core.SumberPemasukan
 import id.my.kadaferhidup.strukin.data.BarangDaftar
 import id.my.kadaferhidup.strukin.data.Gudang
+import id.my.kadaferhidup.strukin.data.PemasukanJson
 import id.my.kadaferhidup.strukin.data.Pengaturan
 import id.my.kadaferhidup.strukin.data.StrukJson
 import id.my.kadaferhidup.strukin.data.Tema
@@ -103,7 +104,7 @@ class DataTest {
         val g = Gudang(ctx)
         val masuk = listOf(
             Pemasukan(1, LocalDate.of(2026, 11, 1), 3_000_000, SumberPemasukan.GAJI, "Gaji November"),
-            Pemasukan(2, LocalDate.of(2026, 11, 15), 250_000, SumberPemasukan.USAHA, ""),
+            Pemasukan(2, LocalDate.of(2026, 11, 15), 250_000, SumberPemasukan.USAHA, "", java.time.LocalTime.of(16, 20)),
         )
         g.simpanPemasukan(masuk)
         assertEquals(masuk, Gudang(ctx).muatPemasukan())
@@ -121,5 +122,15 @@ class DataTest {
         assertTrue(g.muatPemasukan().isEmpty())
         assertTrue(g.adaBerkasRusak)
         assertEquals("{rusak", File(ctx.filesDir, "pemasukan-rusak.json").readText())
+    }
+
+    /** Pemasukan dari versi 0.3 (tanpa jam) tetap terbaca setelah aplikasi diperbarui. */
+    @Test
+    fun pemasukanVersiLamaTanpaJamTerbaca() {
+        val lama = PemasukanJson.dariJson(
+            JSONObject("""{"id":7,"tanggal":"2026-11-01","jumlah":3000000,"sumber":"GAJI","catatan":"Gaji"}"""),
+        )
+        assertEquals(Pemasukan(7, LocalDate.of(2026, 11, 1), 3_000_000, SumberPemasukan.GAJI, "Gaji"), lama)
+        assertEquals(null, lama.jam())
     }
 }
