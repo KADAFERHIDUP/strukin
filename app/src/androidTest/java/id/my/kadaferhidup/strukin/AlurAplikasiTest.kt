@@ -34,6 +34,7 @@ import id.my.kadaferhidup.strukin.data.Gudang
 import id.my.kadaferhidup.strukin.data.Pengaturan
 import id.my.kadaferhidup.strukin.data.Tema
 import id.my.kadaferhidup.strukin.ui.AppViewModel
+import id.my.kadaferhidup.strukin.ui.Layar
 import id.my.kadaferhidup.strukin.ui.Format
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -259,6 +260,11 @@ class AlurAplikasiTest {
 
     @Test
     fun pembukaSampaiBeranda() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.tunggu("Mulai")
+            shell("mkdir -p $FOLDER_CUPLIKAN")
+            cuplik("terang-0-pembuka")
+        }
         mulai()
         compose.teks("Ahmad Umraithi").assertExists()
         compose.teks("Belum ada struk", substring = true).assertExists()
@@ -481,6 +487,16 @@ class AlurAplikasiTest {
             compose.kembali()
             compose.kembali()
             compose.jari(compose.onNodeWithContentDescription("Beranda"))
+            tungguBeranda()
+            val lain = listOf(
+                Layar.Detail(2), Layar.HalPatungan(2), Layar.HalPantau, Layar.HalAnggaran, Layar.HalDaftar, Layar.HalToko,
+                Layar.Keamanan, Layar.AturPin,
+            )
+            lain.forEachIndexed { i, l ->
+                aktivitas?.onActivity { ViewModelProvider(it)[AppViewModel::class.java].buka(l) }
+                cuplik("$t-${11 + i}-layar")
+                if (l == Layar.AturPin) compose.ketuk("Batal") else compose.kembali()
+            }
         }
     }
 

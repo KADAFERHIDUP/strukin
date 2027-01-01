@@ -18,7 +18,7 @@
             android:id="@+id/widget_judul"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Belanja bulan ini"
+            android:text="Bulan ini"
             android:textColor="@color/abu"
             android:textSize="12sp" />
 
@@ -59,7 +59,7 @@
         android:layout_marginStart="12dp"
         android:background="@drawable/widget_tombol"
         android:gravity="center"
-        android:text="Pindai\nstruk"
+        android:text="Pindai"
         android:textColor="@android:color/white"
         android:textSize="14sp"
         android:textStyle="bold" />
