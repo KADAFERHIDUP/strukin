@@ -180,7 +180,7 @@ fun Kepala(
             IconButton(
                 onClick = onKembali,
                 modifier = Modifier.size(44.dp).clip(CircleShape).background(Warna.Kartu),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Warna.Teks) }
         }
         Text(judul, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = warna, modifier = Modifier.weight(1f))
         kanan()

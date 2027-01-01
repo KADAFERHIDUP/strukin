@@ -43,7 +43,7 @@ class StrukinWidget : AppWidgetProvider() {
             if (setel.pinAktif) {
                 // Saat aplikasi dikunci PIN, nominal tidak ditampilkan di layar utama.
                 views.setTextViewText(R.id.widget_total, "Terkunci")
-                views.setTextViewText(R.id.widget_sisa, "Buka Strukin untuk melihat")
+                views.setTextViewText(R.id.widget_sisa, "Buka Strukin")
                 views.setProgressBar(R.id.widget_bar, 100, 0, false)
             } else {
                 views.setTextViewText(R.id.widget_total, Rupiah.format(ringkas.total()))
@@ -52,12 +52,12 @@ class StrukinWidget : AppWidgetProvider() {
                     views.setProgressBar(R.id.widget_bar, 100, minOf(100, st.persen()), false)
                     views.setTextViewText(
                         R.id.widget_sisa,
-                        if (st.level() == Anggaran.Level.LEWAT) "Lewat ${Rupiah.format(-st.sisa())} dari anggaran"
-                        else "Sisa anggaran ${Rupiah.format(st.sisa())}"
+                        if (st.level() == Anggaran.Level.LEWAT) "Lewat ${Rupiah.format(-st.sisa())}"
+                        else "Sisa ${Rupiah.format(st.sisa())}"
                     )
                 } else {
                     views.setProgressBar(R.id.widget_bar, 100, 0, false)
-                    views.setTextViewText(R.id.widget_sisa, "${ringkas.jumlahStruk()} struk bulan ini")
+                    views.setTextViewText(R.id.widget_sisa, "${ringkas.jumlahStruk()} struk")
                 }
             }
 

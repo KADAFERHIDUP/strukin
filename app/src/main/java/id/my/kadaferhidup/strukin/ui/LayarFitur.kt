@@ -76,7 +76,7 @@ fun LayarLainnya(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
         Jarak(12)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(CircleShape).background(Warna.Maroon), contentAlignment = Alignment.Center) {
-                Text(setel.nama.take(1).uppercase().ifEmpty { "S" }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(inisial(setel.nama), color = Color.White, fontWeight = FontWeight.SemiBold)
             }
             JarakLebar(12)
             Column {

@@ -64,7 +64,7 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 
 private val WARNA_KATEGORI: List<Color>
-    @Composable @ReadOnlyComposable get() = listOf(Warna.Maroon, Warna.Teks, Warna.MaroonMuda, Color(0xFFE8B4B9), Warna.AbuMuda)
+    @Composable @ReadOnlyComposable get() = listOf(Warna.Maroon, Warna.Teks, Warna.MaroonMuda, Color(0xFFE8B4B9), Color(0xFF8A8281))
 
 // ---------------- Pembuka ----------------
 
@@ -93,7 +93,7 @@ fun LayarPembuka(vm: AppViewModel) {
                 }
             }
         }
-        Text("Foto struk,\nlangsung tercatat", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Foto struk,\nlangsung tercatat", color = Color.White, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = nama,
             onValueChange = { nama = it.take(40) },
@@ -293,7 +293,7 @@ fun BarisStruk(c: CatatanStruk, garisAtas: Boolean, tampilTanggal: Boolean = tru
     }
 }
 
-private fun inisial(nama: String): String {
+fun inisial(nama: String): String {
     val k = nama.trim().split(" ").filter { it.isNotEmpty() }
     return when {
         k.isEmpty() -> "S"
