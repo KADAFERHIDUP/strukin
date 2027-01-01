@@ -281,9 +281,9 @@ class FiturTest {
         PolaBelanja.Hasil h = PolaBelanja.hitung(cukup);
         assertEquals(7, h.strukDihitung());
         assertEquals(Kategori.CAMILAN, h.kategoriTeratas());
-        assertTrue(h.wawasan().contains("95% belanjamu terjadi malam (18.00–04.00)."), h.wawasan().toString());
-        assertTrue(h.wawasan().contains("95% belanjamu di akhir pekan."), h.wawasan().toString());
-        assertTrue(h.wawasan().contains("Camilan menyerap 95% belanjamu."), h.wawasan().toString());
+        assertTrue(h.wawasan().contains("95% malam (18.00–04.00)"), h.wawasan().toString());
+        assertTrue(h.wawasan().contains("95% akhir pekan"), h.wawasan().toString());
+        assertTrue(h.wawasan().contains("95% Camilan"), h.wawasan().toString());
     }
 
     // ---------- Beli lagi ----------

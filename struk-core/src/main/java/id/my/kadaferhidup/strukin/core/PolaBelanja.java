@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fitur "Pola belanja": kebiasaan yang terbaca dari struk, ditulis sebagai kalimat pendek.
+ * Fitur "Pola belanja": kebiasaan yang terbaca dari struk, ditulis sebagai angka dan satu-dua kata.
  * Kalimat hanya dibuat jika datanya cukup (minimal {@link #MIN_STRUK} struk ber-jam) dan polanya
  * jelas (minimal 50%), supaya aplikasi tidak mengarang kesimpulan dari data yang sedikit.
  */
@@ -88,17 +88,17 @@ public final class PolaBelanja {
             for (Map.Entry<Waktu, Long> e : perWaktu.entrySet()) {
                 long persen = e.getValue() * 100 / total;
                 if (persen >= 50) {
-                    wawasan.add(persen + "% belanjamu terjadi " + e.getKey().label() + ".");
+                    wawasan.add(persen + "% " + e.getKey().label());
                 }
             }
             long persenAkhirPekan = akhirPekan * 100 / total;
             if (persenAkhirPekan >= 50) {
-                wawasan.add(persenAkhirPekan + "% belanjamu di akhir pekan.");
+                wawasan.add(persenAkhirPekan + "% akhir pekan");
             }
             if (teratas != null) {
                 long persenKat = perKategori.get(teratas) * 100 / total;
                 if (persenKat >= 30) {
-                    wawasan.add(teratas.label() + " menyerap " + persenKat + "% belanjamu.");
+                    wawasan.add(persenKat + "% " + teratas.label());
                 }
             }
         }

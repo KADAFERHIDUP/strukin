@@ -103,7 +103,7 @@ class DataTest {
         val g = Gudang(ctx)
         val masuk = listOf(
             Pemasukan(1, LocalDate.of(2026, 11, 1), 3_000_000, SumberPemasukan.GAJI, "Gaji November"),
-            Pemasukan(2, LocalDate.of(2026, 11, 15), 250_000, SumberPemasukan.USAHA, ""),
+            Pemasukan(2, LocalDate.of(2026, 11, 15), 250_000, SumberPemasukan.USAHA, "", java.time.LocalTime.of(16, 20)),
         )
         g.simpanPemasukan(masuk)
         assertEquals(masuk, Gudang(ctx).muatPemasukan())

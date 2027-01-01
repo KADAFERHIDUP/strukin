@@ -19,11 +19,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,8 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,18 +42,24 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.my.kadaferhidup.strukin.core.ArusUang
 import id.my.kadaferhidup.strukin.core.CatatanStruk
+import id.my.kadaferhidup.strukin.core.JenisTempat
 import id.my.kadaferhidup.strukin.core.PantauHarga
 import id.my.kadaferhidup.strukin.core.PolaBelanja
 import id.my.kadaferhidup.strukin.core.Pemasukan
 import id.my.kadaferhidup.strukin.core.RingkasanBulan
 import id.my.kadaferhidup.strukin.core.SisaUang
 import id.my.kadaferhidup.strukin.core.Rupiah
-import id.my.kadaferhidup.strukin.core.Toko
+import id.my.kadaferhidup.strukin.core.SumberPemasukan
 import id.my.kadaferhidup.strukin.data.Pengaturan
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 
@@ -87,16 +93,11 @@ fun LayarPembuka(vm: AppViewModel) {
                 }
             }
         }
-        Text("Foto struknya,\nbelanjaan tercatat", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Pindai struk apa saja: Alfamart, Indomaret, laundry, SPBU, rumah makan, sampai struk ATM. " +
-                "Barang, harga, dan total masuk sendiri ke catatan pengeluaranmu.",
-            color = Warna.AbuMuda, fontSize = 14.sp,
-        )
+        Text("Foto struk,\nlangsung tercatat", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = nama,
             onValueChange = { nama = it.take(40) },
-            label = { Text("Nama panggilan (boleh kosong)", color = Warna.AbuMuda) },
+            label = { Text("Nama panggilan", color = Warna.AbuMuda) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
@@ -106,7 +107,6 @@ fun LayarPembuka(vm: AppViewModel) {
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { fokus.clearFocus(); vm.selesaiPembuka(nama) }),
         )
         TombolUtama("Mulai", { fokus.clearFocus(); vm.selesaiPembuka(nama) }, Modifier.fillMaxWidth())
-        Text("Tanpa akun dan tanpa internet. Semua data tersimpan di HP-mu.", color = Warna.AbuMuda, fontSize = 11.sp)
     }
 }
 
@@ -122,11 +122,9 @@ private fun BarisStrukMini(kiri: String, kanan: String) {
 
 @Composable
 fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan, masuk: List<Pemasukan>) {
-    var bulan by remember { mutableStateOf(YearMonth.now()) }
-    val r = remember(semua, bulan) { RingkasanBulan.hitung(semua, bulan) }
+    var bulan by rememberSaveable { mutableStateOf(YearMonth.now()) }
+    var arah by rememberSaveable { mutableIntStateOf(0) }
     val sisa = remember(semua, masuk, bulan) { SisaUang.hitung(masuk, semua, bulan) }
-    val anggaranTotal = setel.anggaran.firstOrNull { it.kategori() == null }
-    val terbaru = remember(semua) { semua.sortedByDescending { it.waktu() ?: LocalDateTime.MIN }.take(5) }
 
     IsiGulir {
         Jarak(12)
@@ -136,128 +134,136 @@ fun LayarBeranda(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan,
             }
             JarakLebar(12)
             Column(Modifier.weight(1f)) {
-                Text("Halo,", fontSize = 12.sp, color = Warna.Abu)
-                Text(setel.nama.ifBlank { "selamat datang" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(setel.nama.ifBlank { "Strukin" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(Format.hari(LocalDate.now()), fontSize = 12.sp, color = Warna.Abu)
             }
         }
+        SakelarPilihan(ARUS, arah) { arah = it }
         PemilihBulan(bulan) { bulan = it }
+        if (arah == 0) BerandaPengeluaran(vm, semua, setel, bulan) else BerandaPemasukan(vm, masuk, sisa, bulan)
+        if (sisa.adaPemasukan()) KartuSisa(sisa) { vm.keTab(Layar.Statistik) }
+    }
+}
 
-        Surface(shape = RoundedCornerShape(24.dp), color = Warna.Maroon) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Belanja ${Format.bulan(bulan)}", color = Warna.MerahMuda, fontSize = 12.sp)
-                Text(Rupiah.format(r.total()), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                val ket = buildString {
-                    append("dari ${r.jumlahStruk()} struk")
-                    if (anggaranTotal != null) append(" · anggaran ${Rupiah.format(anggaranTotal.batas())}")
-                }
-                Text(ket, color = Warna.MerahMuda, fontSize = 12.sp)
+@Composable
+private fun BerandaPengeluaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan, bulan: YearMonth) {
+    val r = remember(semua, bulan) { RingkasanBulan.hitung(semua, bulan) }
+    val anggaranTotal = setel.anggaran.firstOrNull { it.kategori() == null }
+    val terbaru = remember(semua, bulan) {
+        semua.filter { it.diBulan(bulan) }.sortedByDescending { it.waktu() }.take(5)
+    }
+    Surface(shape = RoundedCornerShape(24.dp), color = Warna.Maroon) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row {
+                Text("${r.jumlahStruk()} struk", color = Warna.MerahMuda, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 if (anggaranTotal != null) {
-                    Batang(anggaranTotal.status(semua, bulan).persen(), Color.White, Warna.MaroonGelap)
+                    Text("dari ${Rupiah.format(anggaranTotal.batas())}", color = Warna.MerahMuda, fontSize = 12.sp)
                 }
+            }
+            Text(Rupiah.format(r.total()), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            if (anggaranTotal != null) {
+                Batang(anggaranTotal.status(semua, bulan).persen(), Color.White, Warna.MaroonGelap)
+            }
+            val jenis = r.perJenis().entries.sortedByDescending { it.value }.take(3)
+            if (jenis.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in Toko.values()) {
+                    jenis.forEach { (j, nilai) ->
                         Surface(shape = RoundedCornerShape(16.dp), color = Warna.MaroonGelap, modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(10.dp)) {
-                                val n = semua.count { it.diBulan(bulan) && it.struk().toko() == t }
-                                Text("${t.label()} · $n", color = Warna.MerahMuda, fontSize = 11.sp, maxLines = 1)
-                                Text(Rupiah.format(r.perToko()[t] ?: 0L), color = Color.White,
+                                Text(j.label(), color = Warna.MerahMuda, fontSize = 11.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text(Rupiah.format(nilai), color = Color.White,
                                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
                 }
-                if (r.uangPindah() > 0) {
-                    Text("Tarik tunai & transfer ${Rupiah.format(r.uangPindah())} tidak dihitung sebagai belanja.",
-                        color = Warna.MerahMuda, fontSize = 11.sp)
-                }
             }
         }
-
-        if (sisa.adaPemasukan()) {
-            KartuSisa(sisa) { vm.buka(Layar.HalPemasukan) }
-        } else if (masuk.isEmpty()) {
-            Kelompok {
-                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Catat pemasukan supaya sisa uangmu bulan ini kelihatan.", fontSize = 13.sp,
-                        modifier = Modifier.weight(1f))
-                    JarakLebar(8)
-                    Text("Catat", fontSize = 13.sp, color = Warna.MaroonTeks, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { vm.buka(Layar.HalPemasukan) }.padding(8.dp))
-                }
+    }
+    if (r.perKategori().isNotEmpty()) {
+        Kelompok {
+            JudulTaut("Kategori", "Statistik") { vm.keTab(Layar.Statistik) }
+            BagianKategori(r)
+            Jarak(8)
+        }
+    }
+    if (terbaru.isEmpty()) {
+        Kelompok {
+            Kosong("Belum ada struk")
+            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TombolUtama("Foto struk", { vm.buka(Layar.Pindai) }, Modifier.weight(1f))
+                TombolGaris("Isi manual", { vm.manual() }, Modifier.weight(1f))
             }
         }
+    } else {
+        Kelompok {
+            JudulTaut("Terbaru", "Riwayat") { vm.keTab(Layar.Riwayat) }
+            terbaru.forEach { c -> BarisStruk(c, garisAtas = true) { vm.buka(Layar.Detail(c.id())) } }
+        }
+    }
+}
 
-        if (r.totalHemat() > 0) {
-            Text("Kamu hemat ${Rupiah.format(r.totalHemat())} dari potongan bulan ini.", fontSize = 13.sp)
+@Composable
+private fun BerandaPemasukan(vm: AppViewModel, masuk: List<Pemasukan>, sisa: SisaUang, bulan: YearMonth) {
+    val daftar = remember(masuk, bulan) { masuk.filter { it.diBulan(bulan) }.sortedByDescending { it.waktu() } }
+    Surface(shape = RoundedCornerShape(24.dp), color = Warna.KartuGelap) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${daftar.size} pemasukan", color = Warna.AbuMuda, fontSize = 12.sp)
+            Text(Rupiah.format(sisa.pemasukan()), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
+    }
+    TombolTambahPemasukan(vm)
+    if (daftar.isNotEmpty()) DaftarPemasukan(vm, daftar.take(5))
+}
 
-        if (r.perKategori().isNotEmpty()) {
-            Kelompok {
-                Row(Modifier.padding(vertical = 8.dp)) {
-                    Text("Kategori", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("Lihat semua", fontSize = 12.sp, color = Warna.MaroonTeks,
-                        modifier = Modifier.clickable { vm.keTab(Layar.Statistik) })
-                }
-                BagianKategori(r)
-                Jarak(8)
-            }
-        }
-
-        Row {
-            Text("Struk terbaru", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (semua.isNotEmpty()) Text("Riwayat", fontSize = 12.sp, color = Warna.MaroonTeks,
-                modifier = Modifier.clickable { vm.keTab(Layar.Riwayat) })
-        }
-        if (terbaru.isEmpty()) {
-            Kelompok {
-                Text(
-                    "Belum ada struk. Ketuk tombol + di bawah untuk memindai struk pertamamu, " +
-                        "atau tambahkan manual.",
-                    fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp),
-                )
-                TombolGaris("Tambah manual", { vm.manual() }, Modifier.fillMaxWidth().padding(bottom = 8.dp))
-            }
-        } else {
-            Kelompok { terbaru.forEachIndexed { i, c -> BarisStruk(c, garisAtas = i > 0) { vm.buka(Layar.Detail(c.id())) } } }
-        }
+/** Judul bagian dengan tautan ke tab lain di kanan. */
+@Composable
+private fun JudulTaut(judul: String, taut: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(judul, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(taut, fontSize = 12.sp, color = Warna.MaroonTeks,
+            modifier = Modifier.clickable(onClick = onClick).padding(vertical = 10.dp))
     }
 }
 
 @Composable
 fun PemilihBulan(bulan: YearMonth, ubah: (YearMonth) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { ubah(bulan.minusMonths(1)) }) { Text("‹", fontSize = 20.sp, color = Warna.Teks) }
-        Text(Format.bulan(bulan), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        TextButton(
-            onClick = { ubah(bulan.plusMonths(1)) },
-            enabled = bulan < YearMonth.now(),
-        ) { Text("›", fontSize = 20.sp) }
+        TombolGeser("‹", "Bulan sebelumnya") { ubah(bulan.minusMonths(1)) }
+        Text(Format.bulan(bulan), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f))
+        TombolGeser("›", "Bulan berikutnya", bulan < YearMonth.now()) { ubah(bulan.plusMonths(1)) }
     }
 }
 
 @Composable
-private fun BagianKategori(r: RingkasanBulan) {
-    val total = r.perKategori().values.sum().coerceAtLeast(1)
-    val urut = r.perKategori().entries.sortedByDescending { it.value }
+private fun BagianKategori(r: RingkasanBulan) = Pembagian(r.perKategori().map { it.key.label() to it.value })
+
+/** Satu batang yang terbagi beserta rinciannya, dari yang terbesar; setelah empat besar digabung. */
+@Composable
+private fun Pembagian(bagian: List<Pair<String, Long>>) {
+    val total = bagian.sumOf { it.second }.coerceAtLeast(1)
+    val urut = bagian.filter { it.second > 0 }.sortedByDescending { it.second }
+    val tampil = if (urut.size <= 5) urut else urut.take(4) + ("Sisanya" to urut.drop(4).sumOf { it.second })
     Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp))) {
-        urut.forEachIndexed { i, e ->
-            val bobot = (e.value.toFloat() / total).coerceAtLeast(0.01f)
-            Box(Modifier.weight(bobot).fillMaxSize().background(WARNA_KATEGORI[minOf(i, WARNA_KATEGORI.lastIndex)]))
+        tampil.forEachIndexed { i, (_, nilai) ->
+            Box(Modifier.weight((nilai.toFloat() / total).coerceAtLeast(0.01f)).fillMaxSize().background(WARNA_KATEGORI[i]))
         }
     }
     Jarak(8)
-    urut.take(5).forEachIndexed { i, e ->
+    tampil.forEachIndexed { i, (nama, nilai) ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(WARNA_KATEGORI[minOf(i, WARNA_KATEGORI.lastIndex)]))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(WARNA_KATEGORI[i]))
             JarakLebar(8)
-            Text(e.key.label(), fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text("${e.value * 100 / total}% · ${Rupiah.format(e.value)}", fontSize = 12.sp, color = Warna.Abu)
+            Text(nama, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("${nilai * 100 / total}% · ${Rupiah.format(nilai)}", fontSize = 12.sp, color = Warna.Abu)
         }
     }
 }
 
 @Composable
-fun BarisStruk(c: CatatanStruk, garisAtas: Boolean, onClick: () -> Unit) {
+fun BarisStruk(c: CatatanStruk, garisAtas: Boolean, tampilTanggal: Boolean = true, onClick: () -> Unit) {
     val s = c.struk()
     Column {
         if (garisAtas) Garis()
@@ -268,16 +274,21 @@ fun BarisStruk(c: CatatanStruk, garisAtas: Boolean, onClick: () -> Unit) {
             LambangToko(s.toko(), nama = s.namaTampil())
             JarakLebar(12)
             Column(Modifier.weight(1f)) {
-                Text(s.namaTampil(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(s.namaTampil(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
                 val w = s.waktu()
-                val ket = if (s.pengeluaran() == 0L && s.uangPindah() > 0) "tidak dihitung belanja"
-                else "${s.items().size} baris"
                 Text(
-                    (if (w != null) "${Format.tanggal(w)} · ${Format.jam(w)} · " else "") + ket,
+                    listOfNotNull(
+                        w?.takeIf { tampilTanggal }?.let { Format.tanggal(it) },
+                        w?.let { Format.jam(it) },
+                        JenisTempat.dari(s).label(),
+                    ).joinToString(" · "),
                     fontSize = 11.sp, color = Warna.Abu,
                 )
             }
-            Text(Rupiah.format(s.totalDipakai()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            // Uang yang hanya dipindah (tarik tunai, transfer) abu-abu: tidak ikut total pengeluaran.
+            Text(Rupiah.format(s.totalDipakai()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = if (s.uangPindah() > 0) Warna.Abu else Warna.Teks)
         }
     }
 }
@@ -294,59 +305,86 @@ private fun inisial(nama: String): String {
 // ---------------- Riwayat ----------------
 
 @Composable
-fun LayarRiwayat(vm: AppViewModel, semua: List<CatatanStruk>) {
-    var cari by remember { mutableStateOf("") }
-    var saring by remember { mutableStateOf<Toko?>(null) }
+fun LayarRiwayat(vm: AppViewModel, semua: List<CatatanStruk>, masuk: List<Pemasukan>) {
+    var arah by rememberSaveable { mutableIntStateOf(0) }
+    var cari by rememberSaveable { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Jarak(12)
+        Text("Riwayat", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Jarak(12)
+        SakelarPilihan(ARUS, arah) { arah = it }
+        Jarak(8)
+        OutlinedTextField(
+            value = cari, onValueChange = { cari = it.take(40) }, singleLine = true,
+            placeholder = { Text("Cari") },
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        )
+        if (arah == 0) RiwayatPengeluaran(vm, semua, cari) else RiwayatPemasukan(vm, masuk, cari)
+    }
+}
+
+@Composable
+private fun RiwayatPengeluaran(vm: AppViewModel, semua: List<CatatanStruk>, cari: String) {
+    var saring by rememberSaveable { mutableStateOf<JenisTempat?>(null) }
     val hasil = remember(semua, cari, saring) {
         val q = PantauHarga.kunci(cari)
         semua.filter { c ->
             val s = c.struk()
-            (saring == null || s.toko() == saring) && (q.isEmpty() ||
+            (saring == null || JenisTempat.dari(s) == saring) && (q.isEmpty() ||
                 PantauHarga.kunci(s.namaTampil()).contains(q) ||
                 s.items().any { PantauHarga.kunci(it.nama()).contains(q) })
         }.sortedByDescending { it.waktu() ?: LocalDateTime.MIN }
     }
-    val perBulan = remember(hasil) { hasil.groupBy { c -> c.waktu()?.let { YearMonth.from(it) } } }
+    val perHari = remember(hasil) { hasil.groupBy { it.waktu()?.toLocalDate() } }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Jarak(12)
-        Text("Riwayat struk", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Jarak(12)
-        OutlinedTextField(
-            value = cari, onValueChange = { cari = it.take(40) }, singleLine = true,
-            placeholder = { Text("Cari tempat atau barang, mis. susu") },
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            FilterChip(selected = saring == null, onClick = { saring = null }, label = { Text("Semua") })
-            FilterChip(selected = saring == Toko.INDOMARET, onClick = { saring = Toko.INDOMARET }, label = { Text("Indomaret") })
-            FilterChip(selected = saring == Toko.ALFAMART, onClick = { saring = Toko.ALFAMART }, label = { Text("Alfamart") })
-            FilterChip(selected = saring == Toko.TIDAK_DIKENAL, onClick = { saring = Toko.TIDAK_DIKENAL }, label = { Text("Lainnya") })
-        }
-        if (hasil.isEmpty()) {
-            Text(
-                if (semua.isEmpty()) "Belum ada struk tersimpan." else "Tidak ada struk yang cocok dengan pencarian.",
-                color = Warna.Abu, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp),
-            )
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            perBulan.forEach { (b, daftar) ->
-                item(key = "judul-$b") {
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Text(b?.let { Format.bulan(it) } ?: "Tanpa tanggal", fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("${daftar.size} struk · ${Rupiah.format(daftar.sumOf { it.struk().totalDipakai() })}",
-                            fontSize = 12.sp, color = Warna.Abu)
-                    }
-                }
-                item(key = "isi-$b") {
-                    Kelompok {
-                        daftar.forEachIndexed { i, c -> BarisStruk(c, i > 0) { vm.buka(Layar.Detail(c.id())) } }
+    SaringanGeser(JenisTempat.values().toList(), saring, { it.label() }) { saring = it }
+    if (hasil.isEmpty()) Kosong(if (semua.isEmpty()) "Belum ada struk" else "Tidak ditemukan")
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        perHari.forEach { (hari, daftar) ->
+            item(key = "judul-$hari") { JudulHari(hari, daftar.sumOf { it.struk().pengeluaran() }) }
+            item(key = "isi-$hari") {
+                Kelompok {
+                    daftar.forEachIndexed { i, c ->
+                        BarisStruk(c, i > 0, tampilTanggal = false) { vm.buka(Layar.Detail(c.id())) }
                     }
                 }
             }
-            item { Jarak(24) }
         }
+        item { Jarak(24) }
+    }
+}
+
+@Composable
+private fun RiwayatPemasukan(vm: AppViewModel, masuk: List<Pemasukan>, cari: String) {
+    var saring by rememberSaveable { mutableStateOf<SumberPemasukan?>(null) }
+    val hasil = remember(masuk, cari, saring) {
+        val q = cari.trim()
+        masuk.filter {
+            (saring == null || it.sumber() == saring) &&
+                (q.isEmpty() || it.catatan().contains(q, ignoreCase = true) || it.sumber().label().contains(q, ignoreCase = true))
+        }.sortedByDescending { it.waktu() }
+    }
+    val perHari = remember(hasil) { hasil.groupBy { it.tanggal() } }
+
+    SaringanGeser(SumberPemasukan.values().toList(), saring, { it.label() }) { saring = it }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "tambah") { TombolTambahPemasukan(vm) }
+        if (hasil.isEmpty()) item { Kosong(if (masuk.isEmpty()) "Belum ada pemasukan" else "Tidak ditemukan") }
+        perHari.forEach { (hari, daftar) ->
+            item(key = "judul-$hari") { JudulHari(hari, daftar.sumOf { it.jumlah() }) }
+            item(key = "isi-$hari") { DaftarPemasukan(vm, daftar, tampilTanggal = false) }
+        }
+        item { Jarak(24) }
+    }
+}
+
+@Composable
+private fun JudulHari(hari: LocalDate?, jumlah: Long) {
+    Row(Modifier.padding(top = 8.dp)) {
+        Text(hari?.let { Format.hari(it) } ?: "Tanpa tanggal", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f))
+        Text(Rupiah.format(jumlah), fontSize = 12.sp, color = Warna.Abu)
     }
 }
 
@@ -398,12 +436,11 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                     s.poinMember()?.let { BarisMono("Poin member", Format.angka(it), Warna.Abu) }
                     if (s.uangPindah() > 0) {
                         Jarak(6)
-                        Lencana("${Rupiah.format(s.uangPindah())} tarik tunai/transfer, tidak dihitung belanja",
-                            Warna.Latar, Warna.Abu)
+                        Lencana("Uang pindah ${Rupiah.format(s.uangPindah())}", Warna.Latar, Warna.Abu)
                     }
                     if (!s.cocok() && s.total() != null && s.items().isNotEmpty()) {
                         Jarak(6)
-                        Lencana("Jumlah barang beda ${Rupiah.format(Math.abs(s.selisih().asLong))} dari total struk")
+                        Lencana("Selisih ${Rupiah.format(Math.abs(s.selisih().asLong))}")
                     }
                 }
             }
@@ -411,14 +448,14 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                 InfoKecil("Hemat", Rupiah.format(s.totalPotongan()), Modifier.weight(1f))
                 val kat = s.items().groupBy { it.kategori() }.mapValues { e -> e.value.sumOf { it.bersih() } }
                     .maxByOrNull { it.value }
-                InfoKecil("Kategori terbesar", kat?.key?.label() ?: "-", Modifier.weight(1f))
+                InfoKecil("Terbesar", kat?.key?.label() ?: "-", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TombolPutih("Ubah", Modifier.weight(1f)) { vm.ubah(id) }
                 TombolPutih("Patungan", Modifier.weight(1f)) { vm.buka(Layar.HalPatungan(id)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (foto != null) TombolPutih("Lihat foto struk", Modifier.weight(1f)) { lihatFoto = true }
+                if (foto != null) TombolPutih("Foto", Modifier.weight(1f)) { lihatFoto = true }
                 TombolPutih("Hapus", Modifier.weight(1f)) { tanyaHapus = true }
             }
         }
@@ -428,7 +465,7 @@ fun LayarDetail(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
         AlertDialog(
             onDismissRequest = { tanyaHapus = false },
             title = { Text("Hapus struk ini?") },
-            text = { Text("${s.namaTampil()}, ${Rupiah.format(s.totalDipakai())}. Catatan dan fotonya dihapus dari HP ini dan tidak bisa dikembalikan, kecuali dari file cadangan.") },
+            text = { Text("${s.namaTampil()} · ${Rupiah.format(s.totalDipakai())}\nTidak bisa dikembalikan.") },
             confirmButton = { TextButton(onClick = { tanyaHapus = false; vm.hapus(id) }) { Text("Hapus") } },
             dismissButton = { TextButton(onClick = { tanyaHapus = false }) { Text("Batal") } },
         )
@@ -475,125 +512,107 @@ private fun TombolPutih(teks: String, modifier: Modifier, onClick: () -> Unit) {
 
 // ---------------- Statistik ----------------
 
+private val BULAN_HURUF = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+
 @Composable
-fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>) {
-    var bulan by remember { mutableStateOf(YearMonth.now()) }
-    val r = remember(semua, bulan) { RingkasanBulan.hitung(semua, bulan) }
-    val sebelum = remember(semua, bulan) { RingkasanBulan.hitung(semua, bulan.minusMonths(1)) }
-    val enamBulan = remember(semua, bulan) { (5 downTo 0).map { bulan.minusMonths(it.toLong()) }.map { it to RingkasanBulan.hitung(semua, it).total() } }
-    val pola = remember(semua) { PolaBelanja.hitung(semua) }
-    val murah = remember(semua) {
-        PantauHarga.susun(semua).firstOrNull { it.termurahSekarang().isPresent }
+fun LayarStatistik(vm: AppViewModel, semua: List<CatatanStruk>, masuk: List<Pemasukan>) {
+    var rentang by rememberSaveable { mutableIntStateOf(1) } // 0 hari (per jam), 1 bulan (per tanggal), 2 tahun (per bulan)
+    var hari by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    val bulan = YearMonth.from(hari)
+    val dari = when (rentang) { 0 -> hari; 1 -> bulan.atDay(1); else -> LocalDate.of(hari.year, 1, 1) }
+    val sampai = when (rentang) { 0 -> hari; 1 -> bulan.atEndOfMonth(); else -> LocalDate.of(hari.year, 12, 31) }
+    val arus = remember(semua, masuk, rentang, dari) {
+        when (rentang) {
+            0 -> ArusUang.perJam(masuk, semua, dari)
+            1 -> ArusUang.perTanggal(masuk, semua, YearMonth.from(dari))
+            else -> ArusUang.perBulan(masuk, semua, dari.year)
+        }
+    }
+    val r = remember(semua, dari, sampai) { RingkasanBulan.hitung(semua, dari, sampai) }
+    val pola = remember(semua) { PolaBelanja.hitung(semua).wawasan() }
+    fun geser(n: Long) {
+        val baru = when (rentang) { 0 -> hari.plusDays(n); 1 -> hari.plusMonths(n); else -> hari.plusYears(n) }
+        hari = minOf(baru, LocalDate.now())
     }
 
     IsiGulir {
         Jarak(12)
         Text("Statistik", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        PemilihBulan(bulan) { bulan = it }
-        Kelompok {
-            Column(Modifier.padding(vertical = 10.dp)) {
-                Text(Format.bulan(bulan), fontSize = 12.sp, color = Warna.Abu)
-                Text(Rupiah.format(r.total()), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                r.persenBerubahDari(sebelum).let {
-                    if (it.isPresent) {
-                        val p = it.asInt
-                        Text(
-                            if (p >= 0) "Naik $p% dari ${Format.bulan(bulan.minusMonths(1))}"
-                            else "Turun ${-p}% dari ${Format.bulan(bulan.minusMonths(1))}",
-                            fontSize = 12.sp, color = Warna.MaroonTeks, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-                Jarak(14)
-                val maks = enamBulan.maxOf { it.second }.coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Bottom) {
-                    enamBulan.forEach { (b, v) ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.fillMaxWidth().height((110 * v / maks).toInt().coerceAtLeast(4).dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (b == bulan) Warna.Maroon else Warna.Chip)
-                            )
-                            Text(Format.bulanPendek(b), fontSize = 11.sp, color = Warna.Abu)
-                        }
-                    }
-                }
-            }
+        SakelarPilihan(listOf("Hari", "Bulan", "Tahun"), rentang) { rentang = it }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TombolGeser("‹", "Sebelumnya") { geser(-1) }
+            Text(
+                when (rentang) { 0 -> Format.hari(hari); 1 -> Format.bulan(bulan); else -> "${hari.year}" },
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            TombolGeser("›", "Berikutnya", sampai < LocalDate.now()) { geser(1) }
         }
-        Kelompok {
-            Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Belanja per tempat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                val warnaToko = mapOf(Toko.INDOMARET to Warna.Teks, Toko.ALFAMART to Warna.Maroon,
-                    Toko.TIDAK_DIKENAL to Warna.MaroonMuda)
-                val jml = r.perToko().values.sum().coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp))) {
-                    Toko.values().forEach { t ->
-                        val v = r.perToko()[t] ?: 0L
-                        if (v > 0) Box(Modifier.weight(v.toFloat() / jml).fillMaxSize().background(warnaToko.getValue(t)))
-                    }
+        GrafikArus(
+            arus,
+            label = { n ->
+                when (rentang) {
+                    0 -> "%02d.00–%02d.59".format(n, n)
+                    1 -> Format.hari(bulan.atDay(n))
+                    else -> Format.bulan(YearMonth.of(hari.year, n))
                 }
-                Toko.values().forEach { t ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(warnaToko.getValue(t)))
-                        JarakLebar(8)
-                        Text(t.label(), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text(Rupiah.format(r.perToko()[t] ?: 0L), fontSize = 12.sp, color = Warna.Abu)
-                    }
+            },
+            sumbu = { n ->
+                when (rentang) {
+                    0 -> if (n % 6 == 0 || n == 23) "%02d".format(n) else null
+                    1 -> if (n % 7 == 1) "$n" else null
+                    else -> BULAN_HURUF[n - 1]
                 }
-                if (r.uangPindah() > 0) {
-                    Text("Tarik tunai, transfer & setoran ${Rupiah.format(r.uangPindah())} tidak dihitung, " +
-                        "supaya uang yang nanti dibelanjakan tidak tercatat dua kali.", fontSize = 11.sp, color = Warna.Abu)
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Warna.KartuGelap, modifier = Modifier.weight(1f)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Hemat dari promo", color = Warna.AbuMuda, fontSize = 11.sp)
-                    Text(Rupiah.format(r.totalHemat()), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(20.dp), color = Warna.Kartu,
-                modifier = Modifier.weight(1f).clickable { vm.buka(Layar.HalPantau) },
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Pantau harga", color = Warna.Abu, fontSize = 11.sp)
-                    val m = murah
-                    Text(
-                        if (m == null) "Belum ada barang yang bisa dibandingkan"
-                        else "${m.nama()} termurah di ${m.termurahSekarang().get().label()}",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-        Kelompok {
-            Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Pola belanja", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                if (pola.wawasan().isEmpty()) {
-                    Text(
-                        if (pola.strukDihitung() < PolaBelanja.MIN_STRUK)
-                            "Pola baru muncul setelah ada minimal ${PolaBelanja.MIN_STRUK} struk berjam. Sekarang ${pola.strukDihitung()}."
-                        else "Belum ada pola yang menonjol dari belanjamu.",
-                        fontSize = 13.sp, color = Warna.Abu,
-                    )
-                } else {
-                    pola.wawasan().forEach { Text(it, fontSize = 13.sp) }
+            },
+        )
+        if (r.perJenis().isNotEmpty()) {
+            Kelompok {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text("Tempat", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Jarak(8)
+                    Pembagian(r.perJenis().map { it.key.label() to it.value })
                 }
             }
         }
         if (r.perKategori().isNotEmpty()) {
             Kelompok {
                 Column(Modifier.padding(vertical = 10.dp)) {
-                    Text("Per kategori", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Kategori", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Jarak(8)
                     BagianKategori(r)
                 }
             }
         }
-        TombolLaporan(vm, bulan)
+        Kelompok {
+            BarisAngka("Hemat", Rupiah.format(r.totalHemat()))
+            if (r.uangPindah() > 0) {
+                Garis()
+                BarisAngka("Uang pindah", Rupiah.format(r.uangPindah()))
+            }
+            BarisMenu("Pantau harga", "›", garisAtas = true) { vm.buka(Layar.HalPantau) }
+        }
+        if (pola.isNotEmpty()) {
+            Kelompok {
+                Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Pola belanja", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    pola.forEach { Text(it, fontSize = 13.sp) }
+                }
+            }
+        }
+        if (rentang == 1) TombolLaporan(vm, bulan)
     }
 }
 
+@Composable
+private fun TombolGeser(tanda: String, nama: String, aktif: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = aktif, modifier = Modifier.semantics { contentDescription = nama }) {
+        Text(tanda, fontSize = 22.sp, color = if (aktif) Warna.Teks else Warna.Garis)
+    }
+}
+
+@Composable
+private fun BarisAngka(judul: String, nilai: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(judul, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(nilai, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

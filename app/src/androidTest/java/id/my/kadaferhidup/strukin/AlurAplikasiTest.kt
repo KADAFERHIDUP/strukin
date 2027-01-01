@@ -22,6 +22,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.lifecycle.ViewModelProvider
+import id.my.kadaferhidup.strukin.core.Anggaran
+import id.my.kadaferhidup.strukin.core.CatatanStruk
+import id.my.kadaferhidup.strukin.core.ItemStruk
+import id.my.kadaferhidup.strukin.core.Kategori
+import id.my.kadaferhidup.strukin.core.Pemasukan
+import id.my.kadaferhidup.strukin.core.Struk
+import id.my.kadaferhidup.strukin.core.SumberPemasukan
+import id.my.kadaferhidup.strukin.core.Toko
+import id.my.kadaferhidup.strukin.data.Gudang
+import id.my.kadaferhidup.strukin.data.Pengaturan
 import id.my.kadaferhidup.strukin.data.Tema
 import id.my.kadaferhidup.strukin.ui.AppViewModel
 import id.my.kadaferhidup.strukin.ui.Format
@@ -33,7 +43,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * Aplikasi dijalankan sungguhan di emulator, lalu setiap layar dan alur utama diketuk seperti
@@ -50,7 +61,7 @@ class AlurAplikasiTest {
     private var aktivitas: ActivityScenario<MainActivity>? = null
 
     /** Hari ini, supaya struk selalu masuk bulan berjalan (anggaran dan notifikasi hanya untuk bulan ini). */
-    private val TANGGAL_STRUK = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy")) + " 00:05"
+    private val WAKTU_STRUK = LocalDate.now().atTime(0, 5)
 
     @Before
     fun dataBersih() {
@@ -203,23 +214,45 @@ class AlurAplikasiTest {
         compose.tunggu("Mulai")
         compose.isi("Nama panggilan", "Ahmad Umraithi")
         compose.ketuk("Mulai")
-        compose.tunggu("Halo,")
+        tungguBeranda()
+    }
+
+    /** Pemilih bulan hanya ada di Beranda (dan halaman Pemasukan). */
+    private fun tungguBeranda() {
+        compose.tungguSampai("Beranda") {
+            compose.onAllNodesWithContentDescription("Bulan sebelumnya").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun bukaIsiManual() {
+        compose.tunggu("Terang, lurus, TOTAL terlihat")
+        compose.ketukLalu("Isi manual", "Periksa")
+    }
+
+    /** Waktu struk langsung di draf; pemilih tanggal dan jam punya tes sendiri. */
+    private fun aturWaktu(w: LocalDateTime) {
+        aktivitas?.onActivity {
+            val v = ViewModelProvider(it)[AppViewModel::class.java]
+            val d = requireNotNull(v.draf)
+            v.ubahDraf(d.denganIsi(d.toko(), w, d.items(), d.potonganLain(), d.total()))
+        }
+        compose.waitForIdle()
     }
 
     /** Isi struk laundry secara manual dari tombol + lalu simpan. */
     private fun simpanStrukManual() {
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-        compose.ketukLalu("Isi manual tanpa foto", "Periksa hasil")
+        bukaIsiManual()
         compose.isi("Nama tempat", "Laundry Bersih")
-        compose.isi("Tanggal dan jam", TANGGAL_STRUK)
-        compose.isi("Total tertulis", "49.500")
+        aturWaktu(WAKTU_STRUK)
+        compose.isi("Total struk", "49.500")
         compose.ketuk("Tambah barang")
         compose.isi("Nama barang", "Cuci Setrika")
         compose.isi("Qty", "3")
         compose.isi("Harga satuan", "16.500")
         compose.jari(compose.onNodeWithText("Simpan"))
         compose.waitForIdle()
-        compose.tunggu("Jumlah barang cocok dengan total struk")
+        compose.tunggu("Cocok dengan total")
         compose.ketuk("Simpan struk")
         compose.tunggu("Detail struk")
     }
@@ -240,15 +273,15 @@ class AlurAplikasiTest {
 
         // Simpan struk yang sama lagi: harus muncul peringatan dobel.
         compose.kembali()
-        compose.tunggu("Halo,")
+        tungguBeranda()
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-        compose.ketukLalu("Isi manual tanpa foto", "Periksa hasil")
+        bukaIsiManual()
         // Struk yang sama (tempat, total, dan waktu di struk sama) diisi lagi tanpa rincian barang.
         compose.isi("Nama tempat", "Laundry Bersih")
-        compose.isi("Tanggal dan jam", TANGGAL_STRUK)
-        compose.isi("Total tertulis", "49.500")
+        aturWaktu(WAKTU_STRUK)
+        compose.isi("Total struk", "49.500")
         compose.ketuk("Simpan struk")
-        compose.tunggu("Struk ini sepertinya sudah tersimpan")
+        compose.tunggu("Struk sudah ada")
         compose.ketuk("Batal")
     }
 
@@ -256,9 +289,9 @@ class AlurAplikasiTest {
     fun simpanTanpaIsiDitolak() {
         mulai()
         compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
-        compose.ketuk("Isi manual tanpa foto")
+        bukaIsiManual()
         compose.ketuk("Simpan struk")
-        compose.tunggu("Isi total struk atau tambahkan barang dulu.")
+        compose.tunggu("Isi total atau barang dulu")
     }
 
     @Test
@@ -266,7 +299,7 @@ class AlurAplikasiTest {
         mulai()
         simpanStrukManual()
         compose.ketuk("Patungan")
-        compose.tunggu("Bagikan rincian")
+        compose.tunggu("Bagikan")
         compose.isi("Nama teman", "Budi")
         compose.ketuk("Tambah")
         compose.tunggu("Budi", substring = true)
@@ -274,15 +307,24 @@ class AlurAplikasiTest {
         compose.kembali()
 
         compose.jari(compose.onNodeWithContentDescription("Riwayat"))
-        compose.tunggu("Riwayat struk")
+        compose.tunggu("Cari")
         compose.teks("Laundry Bersih").assertExists()
+        // Saringan mencakup semua jenis tempat, termasuk yang harus digeser dulu.
+        compose.ketuk("Laundry & jasa")
+        compose.tunggu("Laundry Bersih")
+        compose.ketukLalu("Apotek", "Tidak ditemukan")
+        compose.ketuk("Apotek")
+        compose.tunggu("Laundry Bersih")
 
         compose.jari(compose.onNodeWithContentDescription("Statistik"))
-        compose.tunggu("Belanja per tempat")
-        compose.teks("Pola belanja").performScrollTo().assertExists()
+        compose.tunggu("Tahun")
+        compose.onNodeWithContentDescription("Grafik pemasukan dan pengeluaran").assertExists()
+        compose.ketukLalu("Hari", Format.hari(LocalDate.now()))
+        compose.ketukLalu("Tahun", LocalDate.now().year.toString())
+        compose.teks("Laundry & jasa").performScrollTo().assertExists()
 
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
-        compose.tunggu("Data & keamanan")
+        compose.tunggu("Tampilan")
 
         compose.ketukLalu("Pantau harga", "Cari barang")
         compose.kembali()
@@ -296,17 +338,18 @@ class AlurAplikasiTest {
         compose.kembali()
 
         compose.ketukLalu("Daftar belanja", "Daftarku")
-        compose.isi("Tambah barang", "Sabun cuci")
+        compose.isi("Nama barang", "Sabun cuci")
         compose.ketuk("Tambah")
         compose.tunggu("Sabun cuci")
         compose.kembali()
 
-        compose.ketukLalu("Toko kamu & peta", "Indomaret terdekat")
+        compose.ketukLalu("Toko & peta", "Terdekat")
+        compose.teks("SPBU").assertExists()
         compose.teks("Laundry Bersih").assertExists()
         compose.kembali()
 
-        compose.ketukLalu("Kunci, cadangan & ekspor", "Buat cadangan")
-        compose.teks("Ekspor CSV untuk Excel").performScrollTo().assertExists()
+        compose.ketukLalu("Kunci & cadangan", "Buat cadangan")
+        compose.teks("Ekspor CSV").performScrollTo().assertExists()
     }
 
     /** Tombol angka papan PIN; diambil yang paling atas (terakhir digambar) bila ada teks serupa di bawahnya. */
@@ -320,14 +363,14 @@ class AlurAplikasiTest {
     fun buatPinDanTolakPinLemah() {
         mulai()
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
-        compose.ketuk("Kunci, cadangan & ekspor")
+        compose.ketuk("Kunci & cadangan")
         compose.ketuk("PIN 6 angka")
         compose.tunggu("Buat PIN baru")
         ketikPin("123456")
         compose.tunggu("terlalu mudah", substring = true)
         repeat(2) { ketikPin("207319") }
         compose.tunggu("PIN aktif", substring = true, ms = 30_000)
-        compose.tunggu("Buka dengan sidik jari")
+        compose.tunggu("Sidik jari")
     }
 
     private fun vm(): AppViewModel {
@@ -339,21 +382,115 @@ class AlurAplikasiTest {
     @Test
     fun pemasukanDanSisaUang() {
         mulai()
-        compose.tunggu("Catat pemasukan supaya", substring = true)
-        compose.ketukLalu("Catat", "Catat pemasukan")
-        compose.ketuk("Catat pemasukan")
+        compose.ketukLalu("Pemasukan", "Tambah pemasukan")
+        compose.ketuk("Tambah pemasukan")
         compose.isi("Jumlah (Rp)", "3.000.000")
         compose.isi("Catatan", "Gaji November")
         compose.jari(compose.onNodeWithText("Simpan"))
         compose.tunggu("Gaji November")
         compose.teks("+Rp3.000.000").assertExists()
+        assertTrue("jam pemasukan ikut dicatat", vm().pemasukan.value.single().jam() != null)
 
         // Belanja Rp49.500 mengurangi sisa uang di Beranda.
-        compose.kembali()
         simpanStrukManual()
         compose.kembali()
         compose.tunggu("Sisa uang", substring = true)
         compose.teks("Rp2.950.500").assertExists()
+    }
+
+    @Test
+    fun tanggalDanJamDipilihTanpaMengetik() {
+        mulai()
+        compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
+        bukaIsiManual()
+        aturWaktu(WAKTU_STRUK)
+        compose.ketukLalu("Jam", "Pilih")
+        compose.jari(compose.onNodeWithText("Pilih"))
+        compose.ketukLalu("Tanggal", "Pilih")
+        compose.jari(compose.onNodeWithText("Pilih"))
+        compose.waitForIdle()
+        assertEquals(WAKTU_STRUK, vm().draf?.waktu())
+    }
+
+    /** Data contoh sebulan; semua layar utama dipotret, terang dan gelap, sebagai artefak CI. */
+    @Test
+    fun cuplikanLayarBerisiData() {
+        val kini = LocalDateTime.now().withSecond(0).withNano(0)
+        fun barang(n: String, harga: Long, k: Kategori) = ItemStruk(n, 1, harga, harga, 0, k, false)
+        val isi = listOf(
+            Triple(Toko.ALFAMART, null, barang("Susu UHT", 18_500, Kategori.SUSU_BAYI)),
+            Triple(Toko.TIDAK_DIKENAL, "LAUNDRY BERSIH", barang("Cuci Setrika", 49_500, Kategori.JASA)),
+            Triple(Toko.TIDAK_DIKENAL, "SPBU BATUPHAT", barang("Pertalite", 50_000, Kategori.BBM)),
+            Triple(Toko.INDOMARET, null, barang("Mie goreng", 31_000, Kategori.MAKANAN_INSTAN)),
+            Triple(Toko.TIDAK_DIKENAL, "KEDAI KOPI", barang("Nasi goreng", 42_000, Kategori.MAKAN_LUAR)),
+            Triple(Toko.TIDAK_DIKENAL, "ATM BSI", barang("Tarik tunai", 300_000, Kategori.TARIK_TUNAI)),
+            Triple(Toko.TIDAK_DIKENAL, "APOTEK SEHAT", barang("Vitamin", 27_000, Kategori.KESEHATAN)),
+            Triple(Toko.TIDAK_DIKENAL, "PLN", barang("Token listrik", 102_500, Kategori.TAGIHAN)),
+        )
+        val struk = (0 until 24).map { i ->
+            val (toko, nama, b) = isi[i % isi.size]
+            CatatanStruk(i + 1L, Struk(toko, null, nama, null, kini.minusHours(i * 31L), listOf(b), 0, b.subtotal(),
+                null, null, null, null, null, emptyList()))
+        }
+        val masuk = listOf(
+            Pemasukan(1, kini.toLocalDate(), 1_500_000, SumberPemasukan.GAJI, "", LocalTime.of(0, 1)),
+            Pemasukan(2, kini.toLocalDate().minusDays(9), 400_000, SumberPemasukan.USAHA, "Jualan kue", LocalTime.of(16, 20)),
+            Pemasukan(3, kini.toLocalDate().minusDays(40), 1_500_000, SumberPemasukan.GAJI, "", LocalTime.of(9, 0)),
+        )
+        Gudang(ctx).apply {
+            simpanStruk(struk)
+            simpanPemasukan(masuk)
+            simpanPengaturan(Pengaturan(nama = "Ahmad Umraithi", sudahMulai = true, anggaran = listOf(Anggaran(null, 1_500_000))))
+        }
+        shell("mkdir -p $FOLDER_CUPLIKAN")
+        aktivitas = ActivityScenario.launch(MainActivity::class.java)
+        for (tema in listOf(Tema.TERANG, Tema.GELAP)) {
+            aktivitas?.onActivity { ViewModelProvider(it)[AppViewModel::class.java].setTema(tema) }
+            val t = tema.name.lowercase()
+            fun tab(nama: String, tanda: String) {
+                compose.jari(compose.onNodeWithContentDescription(nama))
+                compose.tunggu(tanda)
+            }
+            tungguBeranda()
+            cuplik("$t-1-beranda")
+            compose.ketukLalu("Pemasukan", "Tambah pemasukan")
+            cuplik("$t-2-pemasukan")
+            compose.ketuk("Tambah pemasukan")
+            compose.tunggu("Catatan")
+            cuplik("$t-3-dialog")
+            compose.ketuk("Batal")
+            compose.ketuk("Pengeluaran")
+            tab("Riwayat", "Cari")
+            cuplik("$t-4-riwayat")
+            tab("Statistik", "Tahun")
+            compose.ketuk("Bulan")
+            cuplik("$t-5-statistik-bulan")
+            compose.ketuk("Hari")
+            cuplik("$t-6-statistik-hari")
+            compose.ketuk("Tahun")
+            cuplik("$t-7-statistik-tahun")
+            tab("Lainnya", "Tampilan")
+            cuplik("$t-8-lainnya")
+            compose.jari(compose.onNodeWithContentDescription("Pindai struk"))
+            compose.tunggu("Terang, lurus, TOTAL terlihat")
+            cuplik("$t-9-pindai")
+            bukaIsiManual()
+            cuplik("$t-10-periksa")
+            compose.kembali()
+            compose.kembali()
+            compose.jari(compose.onNodeWithContentDescription("Beranda"))
+        }
+    }
+
+    private fun shell(perintah: String) {
+        val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(perintah)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes() }
+    }
+
+    private fun cuplik(nama: String) {
+        compose.waitForIdle()
+        Thread.sleep(400)
+        shell("screencap -p $FOLDER_CUPLIKAN/$nama.png")
     }
 
     @Test
@@ -365,9 +502,9 @@ class AlurAplikasiTest {
         compose.waitUntil(5_000) { vm().setel.value.tema == Tema.GELAP }
         // Semua tab tetap tampil di tampilan gelap.
         compose.jari(compose.onNodeWithContentDescription("Beranda"))
-        compose.tunggu("Halo,")
+        tungguBeranda()
         compose.jari(compose.onNodeWithContentDescription("Statistik"))
-        compose.tunggu("Belanja per tempat")
+        compose.tunggu("Tahun")
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
         compose.ketuk("Terang")
         compose.waitUntil(5_000) { vm().setel.value.tema == Tema.TERANG }
@@ -389,8 +526,8 @@ class AlurAplikasiTest {
         compose.tunggu("Struk 2 dari 2", ms = 60_000)
         compose.teks("Rp53.300").assertExists()
         compose.ketuk("Lewati")
-        compose.tunggu("Riwayat struk")
-        compose.tunggu("1 struk tersimpan, 1 dilewati.")
+        compose.tunggu("Cari")
+        compose.tunggu("1 struk tersimpan, 1 dilewati")
         assertEquals(1, vm().struk.value.size)
     }
 
@@ -405,7 +542,7 @@ class AlurAplikasiTest {
         mulai()
         compose.jari(compose.onNodeWithContentDescription("Lainnya"))
         compose.ketukLalu("Anggaran", "Tambah anggaran")
-        compose.ketuk("Kabari lewat notifikasi")
+        compose.ketuk("Notifikasi")
         compose.waitUntil(5_000) { vm().setel.value.notifAnggaran }
         compose.ketuk("Tambah anggaran")
         compose.isi("Batas sebulan", "40.000")
@@ -413,12 +550,16 @@ class AlurAplikasiTest {
         compose.tunggu("Semua belanja")
         compose.kembali()
         compose.jari(compose.onNodeWithContentDescription("Beranda"))
-        compose.tunggu("Halo,")
+        tungguBeranda()
         simpanStrukManual()
         compose.waitUntil(10_000) { nm.activeNotifications.any { it.id == 999 } }
         val n = nm.activeNotifications.first { it.id == 999 }.notification
         assertEquals("Anggaran lewat batas", n.extras.getString(android.app.Notification.EXTRA_TITLE))
         assertTrue(n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Rp9.500"))
         nm.cancelAll()
+    }
+
+    private companion object {
+        const val FOLDER_CUPLIKAN = "/sdcard/Pictures/strukin"
     }
 }

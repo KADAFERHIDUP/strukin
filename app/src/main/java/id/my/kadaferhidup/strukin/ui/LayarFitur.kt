@@ -17,13 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -58,7 +58,6 @@ import id.my.kadaferhidup.strukin.core.Kategori
 import id.my.kadaferhidup.strukin.core.PantauHarga
 import id.my.kadaferhidup.strukin.core.Patungan
 import id.my.kadaferhidup.strukin.core.Rupiah
-import id.my.kadaferhidup.strukin.core.Toko
 import id.my.kadaferhidup.strukin.core.TokoKamu
 import id.my.kadaferhidup.strukin.data.Pengaturan
 import id.my.kadaferhidup.strukin.data.Tema
@@ -82,22 +81,18 @@ fun LayarLainnya(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
             JarakLebar(12)
             Column {
                 Text(setel.nama.ifBlank { "Strukin" }, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("${semua.size} struk tersimpan di HP ini", fontSize = 12.sp, color = Warna.Abu)
+                Text("${semua.size} struk", fontSize = 12.sp, color = Warna.Abu)
             }
         }
-        JudulKecil("Uang")
         Kelompok {
-            BarisMenu("Pemasukan & sisa uang", null) { vm.buka(Layar.HalPemasukan) }
-            BarisMenu("Laporan bulanan (PDF)", "di Statistik", true) { vm.keTab(Layar.Statistik) }
-        }
-        JudulKecil("Fitur")
-        Kelompok {
-            BarisMenu("Pantau harga", "${PantauHarga.susun(semua).size} barang") { vm.buka(Layar.HalPantau) }
+            BarisMenu("Pemasukan") { vm.buka(Layar.HalPemasukan) }
             BarisMenu("Anggaran", if (lewat > 0) "$lewat lewat batas" else "${setel.anggaran.size} aktif", true) {
                 vm.buka(Layar.HalAnggaran)
             }
-            BarisMenu("Daftar belanja", if (saran > 0) "$saran waktunya beli" else null, true) { vm.buka(Layar.HalDaftar) }
-            BarisMenu("Toko kamu & peta", null, true) { vm.buka(Layar.HalToko) }
+            BarisMenu("Pantau harga", "${PantauHarga.susun(semua).size} barang", true) { vm.buka(Layar.HalPantau) }
+            BarisMenu("Daftar belanja", if (saran > 0) "$saran saran" else null, true) { vm.buka(Layar.HalDaftar) }
+            BarisMenu("Toko & peta", null, true) { vm.buka(Layar.HalToko) }
+            BarisMenu("Kunci & cadangan", if (setel.pinAktif) "PIN aktif" else null, true) { vm.buka(Layar.Keamanan) }
         }
         JudulKecil("Tampilan")
         Kelompok {
@@ -107,16 +102,6 @@ fun LayarLainnya(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan)
                 }
             }
         }
-        JudulKecil("Data & keamanan")
-        Kelompok {
-            BarisMenu("Kunci, cadangan & ekspor", if (setel.pinAktif) "PIN aktif" else "PIN mati") { vm.buka(Layar.Keamanan) }
-        }
-        Text(
-            "Strukin tidak punya izin internet. Foto dan catatan belanjamu tidak pernah keluar dari HP ini, " +
-                "kecuali lewat file cadangan yang kamu simpan sendiri.",
-            fontSize = 11.sp, color = Warna.Abu,
-        )
-        Text("Patungan ada di halaman detail tiap struk.", fontSize = 11.sp, color = Warna.Abu)
     }
 }
 
@@ -138,8 +123,7 @@ fun LayarPantauHarga(vm: AppViewModel, semua: List<CatatanStruk>) {
                 cari, { cari = it.take(40) }, singleLine = true, placeholder = { Text("Cari barang") },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
             )
-            if (hasil.isEmpty()) Text("Belum ada barang. Harga tercatat otomatis dari struk yang kamu simpan.",
-                fontSize = 13.sp, color = Warna.Abu)
+            if (hasil.isEmpty()) Kosong(if (susun.isEmpty()) "Belum ada barang" else "Tidak ditemukan")
             hasil.take(60).forEach { r ->
                 val terbuka = pilih == r.kunci()
                 Kelompok {
@@ -149,7 +133,7 @@ fun LayarPantauHarga(vm: AppViewModel, semua: List<CatatanStruk>) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(r.nama(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Dibeli ${r.titik().size} kali", fontSize = 11.sp, color = Warna.Abu)
+                            Text("${r.titik().size}× beli", fontSize = 11.sp, color = Warna.Abu)
                         }
                         Text(
                             if (r.terendah() == r.tertinggi()) Rupiah.format(r.terendah())
@@ -181,11 +165,8 @@ fun LayarPantauHarga(vm: AppViewModel, semua: List<CatatanStruk>) {
                         if (murah != null) {
                             val mahal = perToko.values.maxOf { it.harga() }
                             val hemat = mahal - perToko.getValue(murah).harga()
-                            Text("Beli di ${murah.label()}: hemat ${Rupiah.format(hemat)} per barang.",
+                            Text("Hemat ${Rupiah.format(hemat)} di ${murah.label()}",
                                 fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
-                        } else {
-                            Text("Baru tercatat di satu toko. Perbandingan muncul setelah kamu membelinya di toko lain.",
-                                fontSize = 12.sp, color = Warna.Abu, modifier = Modifier.padding(bottom = 10.dp))
                         }
                     }
                 }
@@ -212,7 +193,7 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
     val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         bolehNotif = Notifikasi.diizinkan(ctx)
         if (ok) vm.setNotifAnggaran(true)
-        else vm.pesan = "Izin notifikasi ditolak. Bisa dinyalakan lagi di Pengaturan HP, bagian Aplikasi > Strukin."
+        else vm.pesan = "Nyalakan notifikasi Strukin di Pengaturan HP."
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -230,7 +211,7 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
                         Batang(total.persen(), Color.White, Color(0xFF3A3434), 10)
                         Text(
                             if (total.level() == Anggaran.Level.LEWAT) "Lewat ${Rupiah.format(-total.sisa())}"
-                            else "${total.persen()}% terpakai · sisa ${Rupiah.format(total.sisa())} untuk $sisaHari hari lagi",
+                            else "${total.persen()}% · sisa ${Rupiah.format(total.sisa())} · $sisaHari hari",
                             color = Warna.AbuMuda, fontSize = 12.sp,
                         )
                     }
@@ -265,27 +246,25 @@ fun LayarAnggaran(vm: AppViewModel, semua: List<CatatanStruk>, setel: Pengaturan
                 }
             }
             if (status.isEmpty()) {
-                Text("Belum ada anggaran. Tambahkan batas belanja sebulan, untuk semua belanja atau per kategori.",
-                    fontSize = 13.sp, color = Warna.Abu)
+                Kosong("Belum ada anggaran")
             }
             TombolGaris("Tambah anggaran", { tambah = true }, Modifier.fillMaxWidth())
             Kelompok {
                 BarisSakelar(
-                    "Kabari lewat notifikasi",
-                    "Saat anggaran terpakai ${Anggaran.AMBANG_PERINGATAN}% dan saat lewat batas. Sekali per ambang, " +
-                        "dihitung di HP. Di layar kunci nominalnya disembunyikan.",
+                    "Notifikasi",
+                    "${Anggaran.AMBANG_PERINGATAN}% dan lewat batas",
                     setel.notifAnggaran && bolehNotif,
                 ) { aktif ->
                     when {
                         !aktif -> vm.setNotifAnggaran(false)
                         Notifikasi.diizinkan(ctx) -> vm.setNotifAnggaran(true)
                         Notifikasi.perluIzin() -> mintaIzin.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else -> vm.pesan = "Notifikasi Strukin dimatikan di Pengaturan HP. Nyalakan dulu di sana."
+                        else -> vm.pesan = "Nyalakan notifikasi Strukin di Pengaturan HP."
                     }
                 }
             }
             if (setel.notifAnggaran && !bolehNotif) {
-                Text("Izin notifikasi dicabut di Pengaturan HP, jadi kabar anggaran tidak bisa dikirim.",
+                Text("Izin notifikasi mati di Pengaturan HP",
                     fontSize = 11.sp, color = Warna.MaroonTeks)
             }
         }
@@ -351,12 +330,12 @@ fun LayarDaftarBelanja(vm: AppViewModel, semua: List<CatatanStruk>, setel: Penga
             if (saran.isNotEmpty()) {
                 Surface(shape = RoundedCornerShape(20.dp), color = Warna.Maroon) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Waktunya beli lagi", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Beli lagi", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         saran.take(5).forEach { s ->
                             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(s.nama(), color = Color.White, fontSize = 13.sp)
-                                    Text("Biasanya tiap ${s.jarakRataRataHari()} hari · terakhir ${s.terakhir().dayOfMonth}/${s.terakhir().monthValue}",
+                                    Text("Tiap ${s.jarakRataRataHari()} hari · ${s.terakhir().dayOfMonth}/${s.terakhir().monthValue}",
                                         color = Warna.MerahMuda, fontSize = 11.sp)
                                 }
                                 Surface(shape = RoundedCornerShape(12.dp), color = Color.White,
@@ -376,7 +355,7 @@ fun LayarDaftarBelanja(vm: AppViewModel, semua: List<CatatanStruk>, setel: Penga
             }
             Kelompok {
                 if (setel.daftarBelanja.isEmpty()) {
-                    Text("Daftar masih kosong.", fontSize = 13.sp, color = Warna.Abu, modifier = Modifier.padding(vertical = 12.dp))
+                    Kosong("Daftar kosong")
                 }
                 setel.daftarBelanja.forEachIndexed { i, b ->
                     if (i > 0) Garis()
@@ -388,23 +367,22 @@ fun LayarDaftarBelanja(vm: AppViewModel, semua: List<CatatanStruk>, setel: Penga
                         Text(b.nama, fontSize = 13.sp, modifier = Modifier.weight(1f),
                             color = if (b.centang) Warna.Abu else Warna.Teks)
                         val h = harga[PantauHarga.kunci(b.nama)]
-                        Text(if (h != null) Rupiah.format(h) else "belum ada harga", fontSize = 12.sp, color = Warna.Abu)
+                        Text(if (h != null) Rupiah.format(h) else "–", fontSize = 12.sp, color = Warna.Abu)
                         TextButton(onClick = { vm.hapusDaftar(i) }) { Text("×", color = Warna.Abu) }
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
-                    baru, { baru = it.take(60) }, singleLine = true, placeholder = { Text("Tambah barang, mis. beras 5 kg") },
+                    baru, { baru = it.take(60) }, singleLine = true, placeholder = { Text("Nama barang") },
                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
                 )
                 JarakLebar(8)
                 TombolUtama("Tambah", { vm.tambahDaftar(baru); baru = "" })
             }
             if (setel.daftarBelanja.any { it.centang }) {
-                TextButton(onClick = { vm.bersihkanTercentang() }) { Text("Hapus yang sudah dicentang", color = Warna.MaroonTeks) }
+                TextButton(onClick = { vm.bersihkanTercentang() }) { Text("Hapus tercentang", color = Warna.MaroonTeks) }
             }
-            Text("Harga perkiraan diambil dari struk terakhirmu.", fontSize = 11.sp, color = Warna.Abu)
         }
     }
 }
@@ -443,7 +421,7 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                     namaBaru = ""
                 })
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalGeser(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 orang.forEach { o ->
                     Surface(shape = RoundedCornerShape(16.dp), color = Warna.KartuGelap,
                         modifier = Modifier.clickable { if (orang.size > 1) orang.remove(o) }) {
@@ -452,7 +430,7 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                     }
                 }
             }
-            Text("Ketuk nama di tiap barang untuk memilih siapa yang menanggung. Barang tanpa pilihan dibagi rata.",
+            Text("Tidak dipilih = dibagi rata",
                 fontSize = 11.sp, color = Warna.Abu)
             Kelompok {
                 s.items().forEachIndexed { i, item ->
@@ -462,7 +440,7 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                             Text(item.nama(), fontSize = 13.sp, modifier = Modifier.weight(1f))
                             Text(Format.angka(item.bersih()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp).horizontalGeser()) {
                             orang.forEach { o ->
                                 val terpilih = pemilik[i]?.contains(o) == true
                                 FilterChip(
@@ -487,11 +465,9 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
                                 Text(Rupiah.format(v), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Text("Pas ${Rupiah.format(s.jumlahHitung())}, tanpa selisih satu rupiah pun.",
-                            color = Warna.AbuMuda, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-                TombolUtama("Bagikan rincian", {
+                TombolUtama("Bagikan", {
                     val teks = buildString {
                         appendLine("Patungan ${s.namaTampil()}")
                         hasil.forEach { (o, v) -> appendLine("$o: ${Rupiah.format(v)}") }
@@ -507,44 +483,36 @@ fun LayarPatungan(vm: AppViewModel, semua: List<CatatanStruk>, id: Long) {
 
 private fun bagikan(ctx: Context, teks: String) {
     val kirim = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, teks)
-    ctx.startActivity(Intent.createChooser(kirim, "Bagikan rincian"))
+    ctx.startActivity(Intent.createChooser(kirim, "Bagikan"))
 }
 
 // ---------------- Toko kamu & peta ----------------
+
+/** Tempat yang bisa dicari di aplikasi peta. */
+private val TERDEKAT = listOf("Indomaret", "Alfamart", "SPBU", "ATM", "Apotek", "Laundry", "Rumah makan")
 
 @Composable
 fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
     val ctx = LocalContext.current
     val daftar = remember(semua) { TokoKamu.daftar(semua) }
     Column(Modifier.fillMaxSize()) {
-        Kepala("Toko kamu", { vm.kembali() })
+        Kepala("Toko & peta", { vm.kembali() })
         IsiGulir {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (t in listOf(Toko.INDOMARET, Toko.ALFAMART)) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (t == Toko.INDOMARET) Warna.LambangHitam else Warna.Maroon,
-                        modifier = Modifier.weight(1f).height(96.dp).clickable {
+            JudulKecil("Terdekat")
+            Row(Modifier.horizontalGeser(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TERDEKAT.forEach { t ->
+                    AssistChip(
+                        onClick = {
                             vm.keluarSebentar()
-                            bukaPeta(ctx, TokoKamu.terdekat(t), t.label())
+                            bukaPeta(ctx, TokoKamu.terdekat(t), t)
                         },
-                    ) {
-                        Box(Modifier.padding(14.dp), contentAlignment = Alignment.BottomStart) {
-                            Text("${t.label()} terdekat", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                        label = { Text(t, maxLines = 1) },
+                    )
                 }
             }
-            Text(
-                "Dibuka di aplikasi peta (Google Maps). Strukin tidak meminta izin lokasi dan tidak memakai internet.",
-                fontSize = 11.sp, color = Warna.Abu,
-            )
-            Row {
-                Text("Pernah kamu kunjungi", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("dari alamat di struk", fontSize = 11.sp, color = Warna.Abu)
-            }
+            JudulKecil("Pernah dikunjungi")
             if (daftar.isEmpty()) {
-                Text("Belum ada. Tempat belanja muncul di sini setelah struknya tersimpan.", fontSize = 13.sp, color = Warna.Abu)
+                Kosong("Belum ada")
             } else {
                 Kelompok {
                     daftar.forEachIndexed { i, k ->
@@ -556,8 +524,8 @@ fun LayarTokoKamu(vm: AppViewModel, semua: List<CatatanStruk>) {
                                 Text(k.nama(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 k.alamat()?.let { Text(it, fontSize = 11.sp, color = Warna.Abu, maxLines = 1) }
                                 Text(
-                                    "${k.jumlah()} kali · ${Rupiah.format(k.totalBelanja())}" +
-                                        (k.terakhir()?.let { " · terakhir ${Format.tanggal(it)}" } ?: ""),
+                                    "${k.jumlah()}× · ${Rupiah.format(k.totalBelanja())}" +
+                                        (k.terakhir()?.let { " · ${Format.tanggal(it)}" } ?: ""),
                                     fontSize = 11.sp, color = Warna.Abu,
                                 )
                             }

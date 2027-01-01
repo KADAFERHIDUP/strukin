@@ -85,21 +85,12 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Kepala("Data & keamanan", { vm.kembali() })
+        Kepala("Kunci & cadangan", { vm.kembali() })
         IsiGulir {
-            Surface(shape = RoundedCornerShape(20.dp), color = Warna.KartuGelap) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Data kamu tetap di HP ini", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("✓  Tanpa izin internet: foto dan teks struk diproses di HP.", color = Warna.AbuMuda, fontSize = 12.sp)
-                    Text("✓  Tanpa akun, jadi tidak ada server yang bisa bocor.", color = Warna.AbuMuda, fontSize = 12.sp)
-                    Text("✓  Data hanya keluar lewat file cadangan yang kamu simpan sendiri.", color = Warna.AbuMuda, fontSize = 12.sp)
-                }
-            }
-
             JudulKecil("Kunci aplikasi")
             Kelompok {
                 BarisSakelar(
-                    "PIN 6 angka", "Terkunci sementara setelah ${KunciPin.GAGAL_SEBELUM_JEDA} kali salah",
+                    "PIN 6 angka", null,
                     setel.pinAktif,
                 ) { aktif ->
                     if (aktif) {
@@ -111,8 +102,8 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
                 if (setel.pinAktif) {
                     Garis()
                     BarisSakelar(
-                        "Buka dengan sidik jari",
-                        if (adaBiometrik) null else "Belum ada sidik jari terdaftar di HP ini",
+                        "Sidik jari",
+                        if (adaBiometrik) null else "Belum terdaftar di HP",
                         setel.biometrik && adaBiometrik, aktif = adaBiometrik,
                     ) { vm.setBiometrik(it) }
                     Garis()
@@ -120,17 +111,16 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
                 }
                 Garis()
                 BarisSakelar(
-                    "Lindungi layar", "Layar Strukin tidak bisa di-screenshot dan disamarkan di daftar aplikasi terakhir",
+                    "Blokir screenshot", null,
                     setel.layarAman,
                 ) { vm.setLayarAman(it) }
             }
 
-            JudulKecil("Cadangan & ekspor")
+            JudulKecil("Cadangan")
             Kelompok {
                 Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        (if (setel.cadanganTerakhir > 0) "Cadangan terakhir ${tanggal(setel.cadanganTerakhir)}. " else "Belum pernah membuat cadangan. ") +
-                            "File dikunci dengan sandimu (AES-256). Simpan ke Google Drive, WhatsApp, atau flashdisk, lalu buka di HP baru.",
+                        if (setel.cadanganTerakhir > 0) "Terakhir ${tanggal(setel.cadanganTerakhir)}" else "Belum ada cadangan",
                         fontSize = 12.sp, color = Warna.Abu,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,21 +130,19 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
                             bukaCadangan.launch(arrayOf("*/*"))
                         }, Modifier.weight(1f))
                     }
-                    TombolGaris("Ekspor CSV untuk Excel", {
+                    TombolGaris("Ekspor CSV", {
                         vm.keluarSebentar()
                         simpanCsv.launch("strukin-${LocalDate.now()}.csv")
                     }, Modifier.fillMaxWidth())
                 }
             }
-            Text("Lupa sandi cadangan berarti file itu tidak bisa dibuka siapa pun, termasuk pembuat Strukin.",
-                fontSize = 11.sp, color = Warna.Abu)
         }
     }
 
     if (mintaSandiCadangan) {
         DialogSandi(
             judul = "Sandi cadangan",
-            keterangan = "Minimal ${Cadangan.SANDI_MIN} karakter. Sandi ini dibutuhkan untuk membuka cadangan di HP baru.",
+            keterangan = "Minimal ${Cadangan.SANDI_MIN} karakter. Kalau lupa, cadangan tidak bisa dibuka.",
             minta2x = true,
             onBatal = { mintaSandiCadangan = false },
         ) { sandi ->
@@ -167,7 +155,7 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
     uriPulihkan?.let { uri ->
         DialogSandi(
             judul = "Buka cadangan",
-            keterangan = "Masukkan sandi yang dipakai saat membuat cadangan ini. Struk yang sudah ada tidak akan dobel.",
+            keterangan = null,
             minta2x = false,
             onBatal = { uriPulihkan = null },
         ) { sandi ->
@@ -179,7 +167,7 @@ fun LayarKeamanan(vm: AppViewModel, setel: Pengaturan) {
         AlertDialog(
             onDismissRequest = { tanyaMatikanPin = false },
             title = { Text("Matikan PIN?") },
-            text = { Text("Siapa pun yang memegang HP ini bisa membuka catatan belanjamu.") },
+            text = { Text("Catatanmu bisa dibuka siapa pun.") },
             confirmButton = { TextButton(onClick = { tanyaMatikanPin = false; vm.matikanPin() }) { Text("Matikan") } },
             dismissButton = { TextButton(onClick = { tanyaMatikanPin = false }) { Text("Batal") } },
         )
@@ -218,7 +206,7 @@ fun BarisSakelar(
 @Composable
 private fun DialogSandi(
     judul: String,
-    keterangan: String,
+    keterangan: String?,
     minta2x: Boolean,
     onBatal: () -> Unit,
     onLanjut: (CharArray) -> Unit,
@@ -231,7 +219,7 @@ private fun DialogSandi(
         title = { Text(judul) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(keterangan, fontSize = 12.sp)
+                if (keterangan != null) Text(keterangan, fontSize = 12.sp)
                 OutlinedTextField(
                     sandi, { sandi = it.take(128) }, label = { Text("Sandi") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -270,7 +258,7 @@ fun LayarAturPin(vm: AppViewModel) {
 
     LayarPapanPin(
         judul = if (pertama == null) "Buat PIN baru" else "Ulangi PIN",
-        keterangan = pesan ?: "6 angka. Hindari tanggal lahir dan angka berurutan.",
+        keterangan = pesan ?: "6 angka",
         terisi = isi.length,
         onKembali = { vm.kembali() },
         onAngka = { a ->
@@ -287,7 +275,7 @@ fun LayarAturPin(vm: AppViewModel) {
                     }
                     isi = ""
                 } else if (awal != isi) {
-                    pesan = "PIN tidak sama. Ulangi dari awal."
+                    pesan = "PIN tidak sama"
                     pertama = null
                     isi = ""
                 } else {
@@ -299,7 +287,7 @@ fun LayarAturPin(vm: AppViewModel) {
                             pertama = null
                             isi = ""
                         } else {
-                            vm.pesan = "PIN aktif. Strukin terkunci setiap kali ditinggalkan."
+                            vm.pesan = "PIN aktif"
                             vm.kembali()
                         }
                     }
@@ -330,7 +318,7 @@ fun LayarKunci(vm: AppViewModel, setel: Pengaturan) {
 
     LayarPapanPin(
         judul = "Masukkan PIN",
-        keterangan = pesan ?: "untuk membuka Strukin",
+        keterangan = pesan ?: "",
         terisi = isi.length,
         onKembali = null,
         onAngka = { a ->
@@ -446,7 +434,6 @@ private fun mintaBiometrik(aktivitas: FragmentActivity, berhasil: () -> Unit) {
     )
     val info = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Buka Strukin")
-        .setSubtitle("Pakai sidik jari yang terdaftar di HP ini")
         .setNegativeButtonText("Pakai PIN")
         .setAllowedAuthenticators(BIOMETRIC_WEAK)
         .build()

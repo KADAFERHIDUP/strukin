@@ -63,6 +63,11 @@ public final class TokoKamu {
         return cari(toko.label());
     }
 
+    /** Tautan untuk mencari jenis tempat terdekat ("SPBU", "apotek", "ATM") di aplikasi peta. */
+    public static String terdekat(String tempat) {
+        return cari(tempat);
+    }
+
     static String cari(String kueri) {
         String bersih = kueri.replaceAll("[\\p{Cntrl}]", " ").trim();
         if (bersih.length() > 120) {
