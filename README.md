@@ -1,12 +1,19 @@
 # Strukin
 
-Aplikasi Android untuk mencatat pengeluaran dari **struk apa saja**: Alfamart, Indomaret, warung, rumah makan,
+**[Unduh APK 0.4.0](https://github.com/KADAFERHIDUP/strukin/releases/tag/v0.4.0)** ·
+[Coba prototype di Figma](https://www.figma.com/proto/6x3Hw5bXjoX5dZMMY3lqeA/Strukin?node-id=2-41&starting-point-node-id=2%3A41&scaling=scale-down)
+
+*An Android app that reads receipts offline and tracks income and expenses. Built with Kotlin, Jetpack Compose, and ML Kit.*
+
+![Empat layar Strukin: Beranda, Pindai, Riwayat, dan Statistik mode gelap](docs/tampilan.png)
+
+Aplikasi Android untuk mencatat uang masuk dan keluar dari **struk apa saja**: Alfamart, Indomaret, warung, rumah makan,
 laundry, SPBU, apotek, tagihan listrik/air, toko baju, sampai struk ATM. Foto struknya, lalu barang, harga,
 potongan, pajak, dan total masuk sendiri ke catatan.
 
 > Status: **versi 0.4.0.** Modul inti teruji dengan struk Alfamart asli dan 9 jenis struk lain. Setiap push,
 > GitHub Actions membangun APK lalu menjalankannya di emulator Android 14 dan Android 11: OCR sungguhan pada foto struk asli,
-> penyimpanan data, dan alur layar utama. APK-nya bisa diunduh dari tab Actions.
+> penyimpanan data, dan alur layar utama. APK-nya ada di halaman Releases.
 
 ## Struk yang dikenali
 
@@ -95,9 +102,12 @@ app/          Aplikasi Android (Kotlin, Jetpack Compose, minSdk 26)
 
 ## Memasang di HP
 
-1. Buka tab **Actions** di repo ini, pilih run CI terbaru yang hijau.
-2. Unduh artefak **strukin-debug-apk**, ekstrak, lalu buka `app-debug.apk` di HP Android 8 atau lebih baru.
+1. Buka [halaman rilis 0.4.0](https://github.com/KADAFERHIDUP/strukin/releases/tag/v0.4.0) di HP Android 8 atau lebih baru.
+2. Unduh `Strukin-0.4.0.apk`, lalu buka.
 3. Izinkan "pasang dari sumber ini" jika diminta.
+
+Untuk merilis versi baru: naikkan `versionName`, tulis catatannya di `docs/rilis/<versi>.md`, lalu gabungkan ke `main`.
+`.github/workflows/rilis.yml` yang membangun APK dan membuat halaman rilisnya.
 
 Atau build sendiri di Android Studio: buka folder repo, tunggu Gradle selesai, lalu Run `app`.
 
