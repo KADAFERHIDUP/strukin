@@ -1,0 +1,54 @@
+name: Rilis
+
+# Catatan rilis baru di docs/rilis/<versi>.md masuk ke main: kode dites, APK dibangun, lalu halaman
+# rilis dan tag v<versi> dibuat. Di pull request, semuanya dicoba tanpa menerbitkan apa pun.
+on:
+  push:
+    branches: [main]
+    paths: ['docs/rilis/**']
+  pull_request:
+    paths: ['docs/rilis/**', '.github/workflows/rilis.yml']
+
+concurrency: rilis-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Baca versi dan pastikan catatannya ada
+        run: |
+          V=$(sed -nE 's/.*versionName = "([0-9.]+)".*/\1/p' app/build.gradle.kts)
+          test -n "$V" && test -f "docs/rilis/$V.md"
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Tes lalu build APK
+        run: ./gradlew :struk-core:test :app:assembleDebug --no-daemon --stacktrace
+      - name: Pastikan APK tidak meminta izin internet atau lokasi
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$AAPT" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee izin.txt
+          if grep -E 'INTERNET|ACCESS_NETWORK_STATE|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|READ_EXTERNAL_STORAGE|READ_MEDIA' izin.txt; then
+            echo "APK meminta izin yang tidak boleh ada"; exit 1
+          fi
+      - name: Siapkan file unduhan
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "Strukin-$V.apk"
+          sha256sum "Strukin-$V.apk" | tee "Strukin-$V.apk.sha256"
+      - name: Buat halaman rilis
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V sudah pernah dirilis"; exit 0; fi
+          gh release create "v$V" "Strukin-$V.apk" "Strukin-$V.apk.sha256" --target "$GITHUB_SHA" --prerelease \
+            --title "Strukin $V (versi uji)" --notes-file "docs/rilis/$V.md"
